@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WJ English Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook for spoken English: one task card at a time, bottom tab bar for thumbs, mono labels for meta. */
+:root{
+  --bg:#f3f5f9; --surface:#ffffff; --ink:#15213a; --muted:#5b6880; --line:#dbe1eb;
+  --accent:#2547d0; --accent-ink:#ffffff; --accent-soft:#e7ecfb;
+  --ok:#1d8048; --ok-soft:#e3f4ea; --warn:#a96a12; --warn-soft:#fbf0dc; --bad:#c23131; --bad-soft:#fbe6e6;
+  --font-display:"IBM Plex Sans","Noto Sans TC",system-ui,sans-serif;
+  --font-body:"IBM Plex Sans","Noto Sans TC",system-ui,-apple-system,"PingFang TC",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --r:12px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d131e; --surface:#161f2f; --ink:#e5ebf5; --muted:#94a2b9; --line:#27334a;
+    --accent:#8ea4ff; --accent-ink:#0d131e; --accent-soft:#1c2950;
+    --ok:#56c486; --ok-soft:#163324; --warn:#e3ac52; --warn-soft:#3a2c13; --bad:#f07878; --bad-soft:#3d1a1d;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d131e; --surface:#161f2f; --ink:#e5ebf5; --muted:#94a2b9; --line:#27334a;
+  --accent:#8ea4ff; --accent-ink:#0d131e; --accent-soft:#1c2950;
+  --ok:#56c486; --ok-soft:#163324; --warn:#e3ac52; --warn-soft:#3a2c13; --bad:#f07878; --bad-soft:#3d1a1d;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.55;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.25}
+h1{font-size:1.25rem;font-weight:700}
+h2{font-size:1.1rem;font-weight:600}
+h3{font-size:.98rem;font-weight:600}
+p{margin:0}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 104px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 4px;max-width:640px;margin:0 auto}
+.brand{display:flex;flex-direction:column;gap:2px}
+.brand small{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);letter-spacing:.02em}
+.sync{font-family:var(--font-mono);font-size:.72rem;padding:4px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.sync.ok{color:var(--ok);border-color:var(--ok)}
+.sync.err{color:var(--bad);border-color:var(--bad)}
+section.view{display:none;flex-direction:column;gap:14px}
+section.view.on{display:flex}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+.card.focus{border-color:var(--accent);box-shadow:0 1px 0 var(--accent)}
+.label{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.muted{color:var(--muted)}
+.small{font-size:.86rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tile b{font-size:1.6rem;font-family:var(--font-display);font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span{font-size:.82rem;color:var(--muted)}
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.soft{background:var(--accent-soft);border-color:transparent;color:var(--ink)}
+.btn.small{min-height:36px;padding:6px 10px;font-size:.88rem}
+.btn.icon{min-width:44px;padding:8px}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.block{width:100%}
+.btn:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=text],input[type=search],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:96px;resize:vertical;line-height:1.5}
+select{appearance:auto}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:.85rem;color:var(--muted)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:.88rem}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pill{font-family:var(--font-mono);font-size:.7rem;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--line);color:var(--muted)}
+.pill.new{color:var(--accent);border-color:var(--accent)}
+.pill.learn{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
+.pill.review{color:var(--ink)}
+.pill.known{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
+.pill.due{color:var(--bad);border-color:var(--bad);background:var(--bad-soft)}
+.sentence{font-size:1.18rem;line-height:1.5;font-weight:500}
+.zh{color:var(--muted)}
+.blur{filter:blur(7px);user-select:none;cursor:pointer}
+.diff{font-size:1.05rem;line-height:1.9}
+.diff .ok{color:var(--ok)}
+.diff .miss{color:var(--muted);border-bottom:2px dashed var(--warn);padding:0 1px}
+.diff .extra{color:var(--bad);text-decoration:line-through}
+.acc{font-family:var(--font-display);font-size:1.4rem;font-weight:700;font-variant-numeric:tabular-nums}
+.rate{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.rate .btn{flex-direction:column;gap:0;padding:8px 4px;line-height:1.2}
+.rate .btn small{font-family:var(--font-mono);font-size:.7rem;color:var(--muted);font-weight:400}
+.rate .btn.sugg{border-color:var(--accent);background:var(--accent-soft)}
+.rate .g0{color:var(--bad)} .rate .g3{color:var(--ok)}
+.list{display:flex;flex-direction:column}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .en{font-weight:500}
+.item .meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.steps{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px}
+.flash{min-height:220px;justify-content:center;text-align:center;align-items:center}
+.flash .word{font-family:var(--font-display);font-size:1.7rem;font-weight:700}
+details{border-top:1px solid var(--line);padding-top:10px}
+details>summary{cursor:pointer;font-weight:600;min-height:32px;list-style-position:inside}
+.done{text-align:center;padding:28px 12px}
+.progress{height:4px;background:var(--line);border-radius:4px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);width:0}
+.warnbox{background:var(--warn-soft);border:1px solid var(--warn);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:.88rem}
+pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:var(--font-mono);font-size:.78rem;line-height:1.5;margin:0;max-height:320px;overflow:auto}
+.check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.check input{width:20px;height:20px;margin-top:3px;flex:0 0 auto}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:10}
+nav.tabs .in{display:grid;grid-template-columns:repeat(5,1fr);max-width:640px;width:100%}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 10px;text-decoration:none;color:var(--muted);font-size:.74rem;min-height:56px;justify-content:center}
+nav.tabs a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs a.on{color:var(--accent);font-weight:600}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.9rem;z-index:20;max-width:90vw;text-align:center;display:none}
+.toast.on{display:block}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{border:0;background:transparent;border-radius:8px;min-height:38px;cursor:pointer;font-weight:500}
+.seg button.on{background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.12);color:var(--accent)}
+.seg.s4{grid-template-columns:repeat(4,1fr)}
+.seg.s4 button{font-size:.86rem;padding:0 2px}
+/* speaking & conversation */
+.btn.mic{min-width:132px;font-weight:600}
+.btn.mic.rec{background:var(--bad);border-color:var(--bad);color:#fff;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(194,49,49,.45)}50%{box-shadow:0 0 0 8px rgba(194,49,49,0)}}
+.ans{display:flex;flex-direction:column;gap:10px}
+.ans textarea{min-height:84px}
+.countdown{font-family:var(--font-mono);font-size:.82rem;color:var(--warn)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.metrics div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center;display:flex;flex-direction:column}
+.metrics b{font-family:var(--font-display);font-size:1.15rem;font-variant-numeric:tabular-nums}
+.metrics span{font-size:.72rem;color:var(--muted)}
+.fb{border-left:3px solid var(--accent);padding:6px 10px;background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:.9rem;display:flex;flex-direction:column;gap:4px}
+.fb.good{border-color:var(--ok);background:var(--ok-soft)}
+.fb.bad{border-color:var(--warn);background:var(--warn-soft)}
+.kw{display:inline-block;font-family:var(--font-mono);font-size:.76rem;padding:1px 7px;border-radius:999px;margin:2px 3px 2px 0;border:1px solid var(--line)}
+.kw.hit{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
+.kw.miss{color:var(--warn);border-color:var(--warn)}
+.chat{display:flex;flex-direction:column;gap:10px}
+.bub{max-width:88%;padding:10px 12px;border-radius:14px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
+.bub.ai{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.bub.me{align-self:flex-end;background:var(--accent-soft);border-bottom-right-radius:4px}
+.bub .tools{display:flex;gap:6px;flex-wrap:wrap}
+.bub .fix{font-size:.86rem;border-top:1px dashed var(--line);padding-top:6px}
+.bub .fix s{color:var(--bad)}
+.bub .fix b{color:var(--ok);font-weight:600}
+.typing{font-family:var(--font-mono);font-size:.8rem;color:var(--muted)}
+input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+@media (max-width:380px){.rate{grid-template-columns:repeat(2,1fr)}.metrics{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>WJ English Lab</h1><small>LISTEN · SHADOW · SPEAK</small></div>
+  <span class="sync" id="sync">本機模式</span>
+</header>
+
+<main class="wrap">
+  <!-- HOME -->
+  <section class="view" id="v-home" data-view="home"></section>
+  <!-- BANK -->
+  <section class="view" id="v-bank" data-view="bank"></section>
+  <!-- PRACTICE -->
+  <section class="view" id="v-practice" data-view="practice"></section>
+  <!-- VOCAB -->
+  <section class="view" id="v-vocab" data-view="vocab"></section>
+  <!-- TALK (speaking & conversation; includes the old lesson page) -->
+  <section class="view" id="v-talk" data-view="talk"></section>
+</main>
+
+<nav class="tabs" aria-label="主選單"><div class="in">
+  <a href="#home" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>今日</a>
+  <a href="#practice" data-tab="practice"><svg viewBox="0 0 24 24"><path d="M4 9v6M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>聽寫跟讀</a>
+  <a href="#vocab" data-tab="vocab"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>字彙</a>
+  <a href="#talk" data-tab="talk"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>口說對答</a>
+  <a href="#bank" data-tab="bank"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/></svg>句庫</a>
+</div></nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ================= CONTENT ================= */
+const CATS = { t:"技術討論", m:"會議用語", p:"簡報 Q&A", d:"日常閒聊", my:"我的句子" };
+const PHRASES = {
+ t:[
+  ["The simulation results agree well with the measured I-V curves.","模擬結果與量測的 I-V 曲線吻合良好。"],
+  ["We calibrated the mobility model against silicon data from the pilot line.","我們用試產線的 silicon 數據校正了 mobility model。"],
+  ["Leakage increases sharply once the gate length drops below twenty nanometers.","閘極長度低於 20 奈米後，漏電流急遽上升。"],
+  ["Could you walk me through the assumptions behind this model?","可以跟我說明這個模型背後的假設嗎？"],
+  ["Self-heating becomes a major concern in gate-all-around devices.","在 GAA 元件中，self-heating 成為主要問題。"],
+  ["The mesh is too coarse near the junction, so the solution may not converge.","接面附近的 mesh 太粗，解可能不收斂。"],
+  ["Let's compare the TCAD prediction with silicon before we change the process.","改製程之前，先比對 TCAD 預測和 silicon 結果。"],
+  ["Quantum confinement shifts the threshold voltage in ultra-thin channels.","在超薄通道中，量子侷限效應會讓 threshold voltage 偏移。"],
+  ["The discrepancy is mainly caused by the interface trap density.","差異主要來自 interface trap density。"],
+  ["We need more split lots to separate these two effects.","我們需要更多 split lot 來區分這兩個效應。"],
+  ["This is a first-order estimate, so please take it with a grain of salt.","這只是一階估算，請保留看待。"],
+  ["The model captures the trend, but the absolute values are off by about ten percent.","模型抓到了趨勢，但絕對值差了大約一成。"],
+  ["Can you send me the raw data so I can rerun the calibration?","可以把原始數據寄給我，讓我重跑校正嗎？"],
+  ["Variability will be the main bottleneck at the next node.","在下一個節點，variability 會是主要瓶頸。"],
+  ["We should run a sensitivity analysis before drawing any conclusions.","下結論前應該先做 sensitivity analysis。"]
+ ],
+ m:[
+  ["Let me share my screen so everyone can see the data.","我來分享螢幕，讓大家看到數據。"],
+  ["Sorry, could you repeat the last part? I didn't quite catch it.","抱歉，可以重複最後那段嗎？我沒聽清楚。"],
+  ["I see your point, but I have a slightly different view.","我理解你的意思，但我的看法有點不同。"],
+  ["Can we take this offline and follow up by email?","這個可以會後再談，用 email 追蹤嗎？"],
+  ["Just to make sure we're on the same page, the deadline is next Friday, right?","確認一下理解一致：截止日是下週五，對嗎？"],
+  ["Let's park that question and come back to it at the end.","這個問題先放著，最後再回來討論。"],
+  ["What's the timeline for the next tape-out?","下一次 tape-out 的時程是什麼？"],
+  ["I'd like to add one thing before we move on.","進入下一項之前，我想補充一點。"],
+  ["Could you clarify what you mean by stable?","可以說明你說的「穩定」是指什麼嗎？"],
+  ["That makes sense. Let's go with option B.","有道理，那就選方案 B。"],
+  ["I'm afraid that schedule is too aggressive for us.","恐怕那個時程對我們來說太趕了。"],
+  ["Who will own this action item?","這個待辦事項由誰負責？"],
+  ["Let me summarize what we've agreed on so far.","我來總結一下目前的共識。"],
+  ["Sorry to interrupt, but I think there's a mistake on this slide.","抱歉打斷，我覺得這張投影片有個錯誤。"],
+  ["We're running out of time, so let's wrap up.","時間快到了，我們收尾吧。"]
+ ],
+ p:[
+  ["Today I'd like to talk about our latest results on device variability.","今天我想談談我們在元件 variability 上的最新成果。"],
+  ["As you can see on this slide, the trend is quite clear.","如這張投影片所示，趨勢相當明顯。"],
+  ["This brings me to my main point.","這就帶到我的主要論點。"],
+  ["To sum up, the new flow cuts simulation time by about forty percent.","總結來說，新流程讓模擬時間減少約四成。"],
+  ["That's a great question. Let me answer it in two parts.","好問題，我分兩部分回答。"],
+  ["I don't have the exact number with me, but I'll follow up after the talk.","我手邊沒有確切數字，會後再補給你。"],
+  ["Let me start with some background.","我先從一些背景說起。"],
+  ["The key takeaway here is that stress matters more than doping.","這裡的重點是：stress 比摻雜更關鍵。"],
+  ["If you look at the plot on the left, you'll notice a clear kink.","看左邊這張圖，你會注意到一個明顯的轉折。"],
+  ["I'll skip the details in the interest of time.","為了節省時間，細節我先略過。"],
+  ["Does that answer your question?","這樣有回答到你的問題嗎？"],
+  ["That's outside the scope of this study, but it's a good direction for future work.","那超出這次研究範圍，但是未來很好的方向。"],
+  ["Let me go back one slide.","我回到上一張投影片。"],
+  ["Thank you for your attention. I'm happy to take any questions.","謝謝各位聆聽，歡迎提問。"],
+  ["We validated this approach on three different process nodes.","我們在三個不同製程節點驗證了這個方法。"]
+ ],
+ d:[
+  ["How was your weekend? Did you do anything fun?","週末過得如何？有做什麼好玩的嗎？"],
+  ["I went hiking in the mountains with some friends.","我和朋友去山上健行。"],
+  ["Do you have any recommendations for a good place to eat around here?","這附近有推薦好吃的地方嗎？"],
+  ["I've been trying to practice my English every day.","我最近每天都在練英文。"],
+  ["It's been a while. How have you been?","好久不見，最近好嗎？"],
+  ["I'm into table tennis. I play a couple of times a week.","我喜歡打桌球，一週打幾次。"],
+  ["The traffic was terrible this morning.","今天早上交通超糟。"],
+  ["Are you here for the conference too?","你也是來參加研討會的嗎？"],
+  ["What do you do, if you don't mind me asking?","不介意的話，請問你是做什麼的？"],
+  ["I work on device simulation at a foundry in Taiwan.","我在台灣一家晶圓代工廠做元件模擬。"],
+  ["It was nice talking to you. Let's keep in touch.","很高興跟你聊天，保持聯絡。"],
+  ["I'm thinking about climbing another big mountain next month.","我在考慮下個月再去爬一座高山。"],
+  ["Sorry, I'm running a bit late. I'll be there in ten minutes.","抱歉我會晚一點，十分鐘後到。"],
+  ["Would you like to grab a coffee after the session?","這場結束後要不要一起喝杯咖啡？"],
+  ["That sounds great. Count me in.","聽起來很棒，算我一份。"]
+ ]
+};
+const VOCAB = [
+ ["ballpark figure","粗估數字","Can you give me a ballpark figure for the runtime?"],
+ ["sanity check","合理性檢查","Let's do a quick sanity check before we send this to the customer."],
+ ["pushback","反對意見、阻力","We got some pushback from the design team on the new rules."],
+ ["trade-off","取捨","There's a trade-off between accuracy and simulation time."],
+ ["bottleneck","瓶頸","Memory bandwidth is the real bottleneck in this flow."],
+ ["bring someone up to speed","讓某人跟上進度","Let me bring you up to speed on the calibration."],
+ ["low-hanging fruit","容易達成的成果","Refining the mesh is the low-hanging fruit here."],
+ ["circle back","回頭再討論","Let's circle back to this next week."],
+ ["on the same page","意見一致","I want to make sure we're all on the same page."],
+ ["rule of thumb","經驗法則","As a rule of thumb, we keep the mesh spacing below one nanometer near the interface."],
+ ["caveat","但書、注意事項","One caveat: this model hasn't been validated below N3."],
+ ["counterintuitive","違反直覺的","It's counterintuitive, but the thinner channel actually leaks less."],
+ ["robust","穩健的","We need a more robust calibration flow."],
+ ["nuance","細微差異","There's a nuance in how the two tools define the gate length."],
+ ["leverage","善用、借力","We can leverage last year's data to speed things up."],
+ ["iterate","反覆修正","We'll iterate on the model until it matches silicon."],
+ ["corner case","極端情況","Did you check the corner case at low temperature?"],
+ ["heads-up","提前通知","Just a heads-up: the license server will be down on Friday."],
+ ["hands-on","實作的","The workshop is very hands-on."],
+ ["in a nutshell","簡單來說","In a nutshell, the new flow is faster and more accurate."],
+ ["take it with a grain of salt","保留看待","Take these numbers with a grain of salt."],
+ ["get the ball rolling","開始著手","Let's get the ball rolling on the evaluation."],
+ ["touch base","簡短聯繫","Let's touch base after the review."],
+ ["a steep learning curve","學習曲線陡峭","NEGF has a steep learning curve for new engineers."],
+ ["drill down","深入探討","Let's drill down into the high-voltage region."],
+ ["bandwidth","（人力上的）餘裕","I don't have the bandwidth to take this on right now."],
+ ["push the envelope","挑戰極限","CFET really pushes the envelope of process integration."],
+ ["back-of-the-envelope","粗略的（計算）","A back-of-the-envelope calculation says we need twice the nodes."],
+ ["moving target","不斷變動的目標","The spec is a moving target."],
+ ["make a case for","為…提出理由","I'd like to make a case for adding one more split."]
+];
+const TOPICS = [
+ {id:"intro",zh:"研討會自我介紹與 networking",en:"Introducing myself and networking at an international conference",
+  phrases:[["Hi, I'm WJ. I lead the TCAD team at UMC.","嗨，我是 WJ，我帶 UMC 的 TCAD 團隊。"],["I focus on device simulation for both mature and advanced nodes.","我專注在成熟與先進製程的元件模擬。"],["What brings you to the conference?","你為什麼來參加這場研討會？"],["I really enjoyed your talk this morning.","我很喜歡你今天早上的演講。"],["Would you mind if I connected with you on LinkedIn?","介意我在 LinkedIn 加你嗎？"]],
+  questions:["So, what do you do?","What's the most challenging part of your work?","How did you get into TCAD?"]},
+ {id:"customer",zh:"向客戶報告模擬結果",en:"Presenting TCAD simulation results to a customer",
+  phrases:[["Let me walk you through the key results.","我帶您看一下主要結果。"],["The simulation matches silicon within five percent.","模擬與 silicon 的差距在 5% 以內。"],["The main risk we see is in the high-voltage region.","我們看到的主要風險在高壓區。"],["We recommend running one more split before freezing the process.","建議在凍結製程前再跑一個 split。"],["Here's what we need from your side.","以下是我們需要您這邊提供的。"]],
+  questions:["How confident are you in these numbers?","Why is there a gap at high voltage?","Can you commit to this schedule?"]},
+ {id:"disagree",zh:"會議中提出不同意見",en:"Disagreeing politely in a technical meeting",
+  phrases:[["I see where you're coming from, but I'm not sure the data supports that.","我懂你的出發點，但我不確定數據支持這個結論。"],["Could we look at it from a different angle?","我們可以換個角度看嗎？"],["What if we tried a different approach instead?","如果改用另一種做法呢？"],["I'd like to propose a compromise.","我想提一個折衷方案。"],["Let's agree to run a quick experiment first.","我們先同意跑一個快速實驗吧。"]],
+  questions:["Why do you think our approach won't work?","What's your alternative?","How much time would your plan add?"]},
+ {id:"qa",zh:"簡報 Q&A 應對",en:"Handling tough questions after a technical presentation",
+  phrases:[["If I understand correctly, you're asking about the temperature dependence.","如果我理解正確，您問的是溫度相依性。"],["That's a great question.","好問題。"],["I don't have that data with me, but I'll follow up by email.","我手邊沒有那份數據，會再用 email 回覆。"],["That's beyond the scope of this work.","那超出這次研究的範圍。"],["Does that answer your question?","這樣有回答到您的問題嗎？"]],
+  questions:["How does your model compare with experimental data?","What are the limitations of this approach?","Would this still work at the A14 node?"]},
+ {id:"interview",zh:"英文面試（國際大廠）",en:"A job interview for a senior TCAD role at a leading global company",
+  phrases:[["In my current role, I lead a team of TCAD engineers.","在現職，我帶領一個 TCAD 工程師團隊。"],["One project I'm proud of is our self-heating calibration.","我很自豪的一個專案是 self-heating 校正。"],["My biggest strength is bridging simulation and process.","我最大的強項是串接模擬與製程。"],["I'm looking for an opportunity to work on advanced nodes and 3D-IC.","我在找能做先進製程與 3D-IC 的機會。"],["Could you tell me more about the team?","可以多介紹一下這個團隊嗎？"]],
+  questions:["Tell me about yourself.","Describe a time you disagreed with your manager.","Where do you see yourself in five years?"]},
+ {id:"teach",zh:"用英文講解技術概念（教學）",en:"Teaching a technical concept, such as NEGF basics, to new engineers",
+  phrases:[["Let's start with the big picture.","我們先從整體架構開始。"],["Think of it as a water pipe with a narrow section.","可以把它想成一段變窄的水管。"],["Does everyone follow so far?","到目前為止大家都跟得上嗎？"],["Here's a simple example.","這裡有個簡單的例子。"],["Let's recap the key points.","我們回顧一下重點。"]],
+  questions:["Why can't we just use drift-diffusion?","Can you explain that again in simpler terms?","Where does this approximation break down?"]},
+ {id:"smalltalk",zh:"閒聊：週末、登山與運動",en:"Small talk about weekends, hiking and sports",
+  phrases:[["I spent the weekend hiking in the Central Mountain Range.","我週末去中央山脈爬山。"],["The view from the summit was breathtaking.","山頂的景色美到令人屏息。"],["Do you do any sports?","你有做什麼運動嗎？"],["I play table tennis a few times a week.","我一週打幾次桌球。"],["Have you ever been to Taiwan?","你來過台灣嗎？"]],
+  questions:["What do you usually do on weekends?","What's the hardest hike you've done?","Any recommendations for visiting Taiwan?"]},
+ {id:"vendor",zh:"與 EDA 供應商討論工具評估",en:"Discussing a tool evaluation and support with an EDA vendor",
+  phrases:[["We're evaluating several tools right now.","我們目前正在評估幾套工具。"],["Could you share a benchmark on a similar structure?","可以提供類似結構的 benchmark 嗎？"],["The current turnaround time doesn't work for us.","目前的回覆時間對我們來說不行。"],["What kind of support can you offer during the evaluation?","評估期間你們能提供什麼支援？"],["Let's set up a follow-up call next week.","我們下週安排一次後續會議。"]],
+  questions:["What's your budget and timeline?","Which features matter most to you?","Who else is involved in the decision?"]},
+ {id:"travel",zh:"出差旅行情境",en:"Business travel: hotel, restaurant and getting around",
+  phrases:[["I have a reservation under the name Chen.","我有用 Chen 這個名字訂房。"],["Could I get a window seat, please?","可以給我靠窗座位嗎？"],["Is there a place nearby where I can grab a quick lunch?","附近有可以快速吃午餐的地方嗎？"],["Could you recommend a local dish?","可以推薦當地菜嗎？"],["Can I get the bill, please?","可以給我帳單嗎？"]],
+  questions:["How will you be paying?","Is this your first time here?","Would you like anything else?"]}
+];
+const SOURCES = ["Claude 模擬課","Claude AI 對話","DMM 真人課","美劇","TED / YouTube","工作上","其他"];
+
+/* Quick-response bank: question, what to cover (zh), model answer. Order is not tied to any saved progress. */
+const QA_CATS = {all:"全部", work:"技術工作", meet:"會議", qa:"簡報 Q&A", job:"面試", talk:"閒聊"};
+const QA = [
+ ["work","Can you briefly introduce yourself and what your team does?","名字、職位、團隊做什麼、最近一個重點","Sure. I'm WJ, and I lead the TCAD team at UMC. We use device and process simulation to help the process teams find problems early, before they spend wafers. Recently we've been focusing on self-heating and variability."],
+ ["work","What's the most challenging project you've worked on recently?","哪個專案、難在哪、怎麼解決、結果","Probably our self-heating calibration. The measured data was noisy, so we had to design special test structures first. It took about three months, but now the model predicts the temperature rise within ten percent."],
+ ["work","How do you know your simulation results are reliable?","先對 silicon 校正、多個 split 與偏壓條件、絕對值給誤差範圍","We always calibrate against silicon first. If the model matches several split lots and different bias conditions, we trust the trend. For absolute values, we still give the customer an error range."],
+ ["work","Why is there a gap between the simulation and the measured data?","兩個可能原因＋你正在怎麼確認","There are two likely reasons. First, the interface trap density in the model may be too low. Second, the doping profile we assumed might be different from the real one. We're running a quick sensitivity check to find out which one dominates."],
+ ["work","Can you explain what TCAD is to someone outside the industry?","用比喻：電腦裡的虛擬實驗室；好處是便宜又快","TCAD is basically a virtual lab. Instead of making real chips, we build them inside a computer and test them there. It's much cheaper and faster, so engineers can try many ideas before they go to the fab."],
+ ["work","What would you do if the customer asked for results by tomorrow?","先問優先順序、明天給粗估並講清楚假設、完整分析之後補","First, I'd ask which result matters most to them. Then I'd give them a quick estimate by tomorrow and be clear about the assumptions. The full analysis would follow a few days later."],
+ ["meet","We think the schedule is fine. Do you have any concerns?","禮貌地提出擔憂＋原因＋兩個選項","Actually, I do have one concern. The calibration step usually takes two weeks, and the current plan gives us only one. Could we either add a week or reduce the number of splits?"],
+ ["meet","Can you give us a quick status update on your part?","完成多少、還差什麼、預計何時完成","Sure. The model calibration is about eighty percent done. We've matched the I-V curves, but the high-temperature data still needs work. I expect to finish by next Wednesday."],
+ ["meet","Our team doesn't agree with your proposal. Why should we change the flow?","先同理、再給數據、最後提小規模試行","I understand the concern, because changing the flow takes effort. But our data shows the new flow cuts simulation time by about forty percent. How about we try it on one product first and compare the results?"],
+ ["meet","What do you need from us to move forward?","列兩件事＋期限＋你這邊的交付時間","Mainly two things. We need the latest layout files and the measured data from the last two lots. If we can get them by Friday, we can share the first results next week."],
+ ["qa","How does your approach compare with what other companies are doing?","肯定問題、說出差異點、不批評別人","That's a good question. Most groups focus on accuracy at a single node. Our approach puts more weight on reusing the calibration across nodes, which saves a lot of time. I can't speak for every company, but that's our main difference."],
+ ["qa","What are the limitations of your model?","誠實講兩個限制＋正在改善＋使用建議","The main limitation is at very low temperatures, where we don't have enough measured data. The model is also less accurate for very short channels. We're working on both, so I'd be careful about using it outside the calibrated range."],
+ ["qa","I didn't quite follow the third slide. Could you explain it again?","換個更簡單的說法，講出一個重點","Of course. Let me put it more simply. The left plot shows the old process and the right one shows the new process. The key point is that leakage drops by half while the drive current stays almost the same."],
+ ["qa","Would this still work at the next node?","方法應可沿用、哪些物理要更新、何時能給更好答案","I believe the method will still work, but some physics models need to be updated, especially quantum effects. We plan to validate it on test structures next quarter, so I'll have a better answer then."],
+ ["job","Tell me about yourself.","經歷年資、現職、強項、為什麼在找新機會","I have over fifteen years of experience in TCAD, and I currently lead a team at UMC. My strength is connecting simulation with real process data, so our models actually help the fab make decisions. Now I'm looking for a chance to work on more advanced technology."],
+ ["job","Describe a time you disagreed with your manager.","STAR：情境、你怎麼溝通、提出的替代方案、結果","Once my manager wanted to skip a calibration step to save time. I explained the risk with data from a previous project and suggested a shorter version of the step. He agreed, and we caught a problem early that would have cost us a full lot."],
+ ["job","What motivates you at work?","喜歡解決沒人解過的問題、帶人成長","I really enjoy solving problems that nobody has solved before. When a simulation finally explains a strange silicon result, that's a great feeling. I also enjoy helping younger engineers grow."],
+ ["job","How do you lead and develop your team?","明確 ownership、每週 review、新人配資深","I try to give each engineer clear ownership of a project. We have short weekly reviews where they present their own results. I also pair new engineers with senior ones, so knowledge is shared and nobody gets stuck for too long."],
+ ["talk","How was your flight?","很長但還好、睡了幾小時、有點時差","It was long, but not too bad. I managed to sleep for a few hours, and the food was better than I expected. I'm just a little jet-lagged now."],
+ ["talk","What do you like to do in your free time?","爬山（台灣高山）、打桌球、為什麼喜歡","I love hiking. Taiwan has a lot of high mountains, and I try to climb one every month or two. I also play table tennis a couple of times a week. It's a good way to clear my head."],
+ ["talk","Is this your first time at this conference?","第幾次、喜歡的原因、反問對方","No, it's my third time. I really like it because the talks are very practical. How about you? Have you been here before?"],
+ ["talk","What's something visitors should try in Taiwan?","夜市小吃、舉例、有時間可以去山上或東海岸","Definitely the night markets. You can try a lot of local food in one evening, like beef noodle soup and bubble tea. If you have more time, I'd also recommend a trip to the mountains or the east coast."],
+ ["talk","What do you think about AI changing our industry?","大機會、AI 加速搜尋設計空間、但仍需要物理模型","I think it's a big opportunity. AI can help us search the design space much faster than before. But we still need physics-based models to make sure the results make sense. So for me, it's a combination of both."],
+ ["talk","Sorry, I have to run to another session. Can we continue later?","沒問題、交換聯絡方式、會後寄信","Of course, no problem. Let's exchange contact info, and I'll send you an email after the conference. It was really nice talking to you."]
+].map((r,i) => ({id:"q"+(i+1), cat:r[0], q:r[1], hint:r[2], a:r[3]}));
+
+/* Guided role-play: the partner speaks, you get a Chinese cue of what to say, then compare with a model answer. k = key words to try to use. */
+const SCRIPTS = [
+ {id:"rpCustomer", zh:"客戶簡報：報告模擬結果", role:"Mike（客戶工程師）", turns:[
+  ["Thanks for joining. So, how did the simulation go?","說明整體結果不錯，和 silicon 的差距在 5% 以內","It went well overall. The simulation matches the silicon data within five percent.",["match","five percent"]],
+  ["That's good. Is there anything we should be worried about?","主要風險在高壓區，那裡的漏電流可能比預期高","The main risk is in the high-voltage region. The leakage there could be higher than expected.",["risk","high voltage","leakage"]],
+  ["Hmm. How confident are you in that prediction?","相當有信心，模型用三批 lot 校正過；但絕對值請保留看待","We're fairly confident, because the model was calibrated on three lots. But I'd take the absolute values with a grain of salt.",["confident","calibrated","grain of salt"]],
+  ["So what do you recommend?","建議在凍結製程之前再跑一個 split","I recommend running one more split before we freeze the process.",["recommend","split","freeze"]],
+  ["That might delay our schedule. Is it really necessary?","理解時程壓力；但只多兩週，可以避免之後重做整批 lot","I understand the schedule pressure. But one more split only adds about two weeks, and it could save us from redoing a whole lot later.",["understand","two weeks","save"]],
+  ["Okay, that makes sense. What do you need from us?","需要你們最新的量測數據，最好週五前","We'll need the latest measurement data from your side, ideally by Friday.",["data","friday"]]]},
+ {id:"rpDisagree", zh:"會議中提出不同意見", role:"Lisa（專案經理）", turns:[
+  ["I think we should skip the calibration step to save time. What do you think?","理解她的考量，但不確定跳過是否安全","I see where you're coming from, but I'm not sure skipping it is safe.",["see","not sure","safe"]],
+  ["Why not? We did fine without it last time.","上次是成熟製程；這次是新結構，模型還沒驗證過","Last time it was a mature process. This time it's a new structure, and the model hasn't been validated yet.",["mature","new structure","validated"]],
+  ["But the customer is pushing us hard on the schedule.","提一個折衷：做精簡版校正，只要三天","How about a compromise? We could do a shorter version of the calibration. It would only take three days.",["compromise","shorter","three days"]],
+  ["Three days... What would we lose with the shorter version?","高溫的準確度會差一點，但主要趨勢仍可靠","We'd lose some accuracy at high temperature, but the main trends would still be reliable.",["accuracy","high temperature","trend"]],
+  ["Okay, let's go with that. Who will own this?","我的團隊負責，週五前給初步結果","My team will own it. We'll share the first results by Friday.",["team","own","friday"]]]},
+ {id:"rpQA", zh:"演講後的 Q&A", role:"聽眾", turns:[
+  ["Thanks for the talk. How does your model compare with experimental data?","謝謝提問；在校正範圍內差距大約 5%","Thank you for the question. Within the calibrated range, the difference is about five percent.",["calibrated","five percent"]],
+  ["And outside the calibrated range?","老實說那邊還沒有足夠數據，所以會小心使用","To be honest, we don't have enough data there yet, so we'd be careful using it.",["honest","enough data","careful"]],
+  ["Did you consider quantum effects in the thin channel?","有，加了 density-gradient 修正；更嚴謹的方法是未來工作","Yes, we included a density-gradient correction. A more rigorous approach is part of our future work.",["density gradient","future work"]],
+  ["Can you share the calibration parameters?","恐怕不能分享細節，但會後很樂意討論大方向","I'm afraid I can't share the details, but I'm happy to discuss the general approach after the session.",["afraid","details","after"]],
+  ["Fair enough. Last question: what's the biggest remaining challenge?","最大的挑戰是 variability，尤其在下一個節點","I'd say variability is the biggest challenge, especially at the next node.",["variability","next node"]]]},
+ {id:"rpNetwork", zh:"研討會 networking", role:"Anna（德國 design house 工程師）", turns:[
+  ["Hi, I don't think we've met. I'm Anna from a design house in Germany.","打招呼並自我介紹：WJ，帶 UMC 的 TCAD 團隊","Hi Anna, nice to meet you. I'm WJ. I lead the TCAD team at UMC in Taiwan.",["nice to meet","tcad","taiwan"]],
+  ["Oh, interesting! What brings you to the conference?","來發表 self-heating 的結果，也想認識做類似題目的人","I'm presenting some results on self-heating, and I'm also hoping to meet people working on similar problems.",["presenting","self heating","meet"]],
+  ["Nice. Is this your first time in this city?","第二次；上次沒時間逛，這次想多走走","It's my second time. Last time I didn't have time to look around, so I'm hoping to explore a bit more this time.",["second time","explore"]],
+  ["You should! What do you do when you're not working?","喜歡爬山，一週打幾次桌球","I love hiking, and I play table tennis a few times a week.",["hiking","table tennis"]],
+  ["That's great. Well, I need to head to the next session.","很高興聊天；問可不可以在 LinkedIn 加她","It was great talking to you. Would you mind if I connected with you on LinkedIn?",["great talking","linkedin"]]]},
+ {id:"rpInterview", zh:"英文面試", role:"Hiring manager", turns:[
+  ["Thanks for coming in. Could you start by telling me a bit about yourself?","十五年以上 TCAD 經驗、目前帶團隊、強項是串接模擬和製程","Sure. I have over fifteen years of experience in TCAD, and I currently lead a team at UMC. My main strength is connecting simulation with real process data.",["experience","lead","strength"]],
+  ["What's a project you're especially proud of?","self-heating 校正，把溫度預測誤差降到 10% 以內","I'm especially proud of our self-heating calibration. We brought the temperature prediction error down to within ten percent.",["proud","self heating","ten percent"]],
+  ["What was the hardest part of that project?","最難的是量測數據雜訊大，要先設計特殊測試結構","The hardest part was the noisy measurement data. We had to design special test structures first.",["hardest","noisy","test structures"]],
+  ["How do you handle conflicts within your team?","先分別聽雙方說法，再讓數據來決定","I usually listen to both sides first, and then we let the data decide.",["listen","both sides","data"]],
+  ["Do you have any questions for us?","想了解團隊規模和明年的主要專案","Yes. Could you tell me more about the team size and the main projects for next year?",["team","projects"]]]}
+];
+
+/* ================= ITEMS ================= */
+const BUILTIN = [];
+Object.keys(PHRASES).forEach(c => PHRASES[c].forEach((p,i) => BUILTIN.push({id:c+(i+1),kind:"phrase",cat:c,en:p[0],zh:p[1]})));
+VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],zh:v[1],ex:v[2]}));
+
+/* ================= STATE & STORAGE ================= */
+function defaults(){ return {
+  state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5},newToday:{d:"",phrase:0,vocab:0}},
+  custom:{items:[]},
+  log:{lessons:[], speak:[]}
+};}
+let S = defaults();
+const LS_KEY = "wj-english-lab-v1";
+let mode = "local", dbRefs = null;
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function merge(j){
+  const d = defaults();
+  if (j.state && typeof j.state === "object"){
+    const st = clone(j.state);
+    S.state = Object.assign(d.state, st);
+    S.state.settings = Object.assign(defaults().state.settings, st.settings || {});
+    S.state.streak = Object.assign(defaults().state.streak, st.streak || {});
+    S.state.newToday = Object.assign(defaults().state.newToday, st.newToday || {});
+    if (!S.state.srs || typeof S.state.srs !== "object") S.state.srs = {};
+  }
+  if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items)};
+  if (j.log && typeof j.log === "object"){
+    S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : []};
+  }
+}
+/* one record per speaking attempt (quick response, role-play turn, AI turn, read-aloud) */
+function logSpeak(rec){ S.log.speak.push(Object.assign({d: today(), t: Date.now()}, rec)); if (S.log.speak.length > 500) S.log.speak = S.log.speak.slice(-500); bumpStreak(); persist("log","state"); }
+function loadLocal(){ try { const j = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (j) merge(j); } catch(e){} }
+function saveLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){} }
+const pending = new Set(); const writing = {}; let flushTimer = null;
+function persist(...docs){ docs.forEach(d => pending.add(d)); saveLocal(); clearTimeout(flushTimer); flushTimer = setTimeout(flush, 800); }
+async function flush(){
+  if (mode !== "cloud" || !dbRefs) return;
+  for (const d of [...pending]){
+    if (writing[d]) continue;
+    pending.delete(d); writing[d] = true;
+    try { await dbRefs[d].set(clone(S[d])); setSync("ok"); }
+    catch(e){
+      const code = e && e.code;
+      if (code === "unavailable") pending.add(d);
+      setSync("err", code === "quota_exceeded" ? "雲端空間已滿" : "同步失敗，已存在本機");
+    } finally { writing[d] = false; }
+  }
+  if (pending.size){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500 + Math.random()*1000); }
+}
+function setSync(kind, msg){
+  const el = document.getElementById("sync");
+  el.className = "sync " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "");
+  el.textContent = kind === "ok" ? "雲端已同步" : kind === "err" ? (msg || "同步失敗") : kind === "slow" ? "雲端連線慢，先存本機" : kind === "loading" ? "連線中…" : "本機模式";
+}
+async function initCloud(){
+  if (!window.claude || typeof window.claude.use !== "function"){ setSync("local"); return; }
+  setSync("loading");
+  let timer; const timeout = new Promise(r => { timer = setTimeout(() => r("timeout"), 10000); });
+  try {
+    const db = await Promise.race([window.claude.use("db"), timeout]);
+    const user = await Promise.race([window.claude.use("user"), timeout]);
+    if (!db || db === "timeout" || !user || user === "timeout"){ clearTimeout(timer); setSync(db === "timeout" ? "slow" : "local"); return; }
+    const uid = await Promise.race([user.id(), timeout]);
+    if (!uid || uid === "timeout"){ clearTimeout(timer); setSync("local"); return; }
+    const col = db.collection("data/users/" + uid);
+    const refs = {state: col.doc("state"), custom: col.doc("custom"), log: col.doc("log")};
+    const snaps = await Promise.race([Promise.all([refs.state.get(), refs.custom.get(), refs.log.get()]), timeout]);
+    clearTimeout(timer);
+    if (snaps === "timeout"){ setSync("slow"); return; }
+    dbRefs = refs; mode = "cloud";
+    if (snaps.some(s => s.exists)){
+      const j = {}; ["state","custom","log"].forEach((k,i) => { if (snaps[i].exists) j[k] = snaps[i].data(); });
+      merge(j); saveLocal(); renderAll();
+      setSync("ok");
+    } else {
+      persist("state","custom","log");
+    }
+  } catch(e){ clearTimeout(timer); setSync("err", "雲端無法使用，先存本機"); }
+}
+
+/* ================= UTIL ================= */
+const DAY = 86400000;
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function today(){ const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function yesterday(){ const d = new Date(Date.now()-DAY); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+let toastT;
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2200); }
+function uid(){ return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+function allItems(){ return BUILTIN.concat(S.custom.items); }
+function byId(id){ return allItems().find(i => i.id === id); }
+function shuffle(a){ a = a.slice(); for (let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; }
+function fmtDur(ms){ if (ms < 3600000) return Math.max(1,Math.round(ms/60000)) + "m"; if (ms < DAY) return Math.round(ms/3600000) + "h"; return Math.round(ms/DAY) + "d"; }
+async function copyText(text, fallbackEl){
+  try { await navigator.clipboard.writeText(text); toast("已複製"); }
+  catch(e){ if (fallbackEl){ try { const r = document.createRange(); r.selectNodeContents(fallbackEl); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch(_){} } toast("無法自動複製，請長按文字手動複製"); }
+}
+
+/* ================= SPEECH ================= */
+const hasTTS = "speechSynthesis" in window;
+let voices = [];
+function loadVoices(){ try { voices = speechSynthesis.getVoices() || []; } catch(e){ voices = []; } }
+/* only refresh the voice <select>, so a re-render never wipes what was typed in the backup box */
+function voiceOptions(){ return `<option value="">自動選最自然的</option>` + englishVoices().map(v => `<option value="${esc(v.name)}"${getVoicePref() === v.name ? " selected" : ""}>${esc(v.name)} · ${esc(vnorm(v))} · ${voiceQuality(v)}</option>`).join(""); }
+if (hasTTS){ loadVoices(); try { speechSynthesis.onvoiceschanged = () => { loadVoices(); const sel = document.getElementById("setVoice"); if (sel && document.activeElement !== sel) sel.innerHTML = voiceOptions(); const v = pickVoice(), vi = document.getElementById("voiceInfo"); if (vi) vi.textContent = v ? "目前語音：" + v.name : "使用系統預設英文語音"; }; } catch(e){} }
+const VKEY = "wj-english-lab-voice"; /* per device: each phone or computer has its own voices */
+function getVoicePref(){ try { return localStorage.getItem(VKEY) || ""; } catch(e){ return ""; } }
+function setVoicePref(n){ try { if (n) localStorage.setItem(VKEY, n); else localStorage.removeItem(VKEY); } catch(e){} }
+const vnorm = v => (v.lang || "").replace("_","-");
+function voiceScore(v){
+  const n = v.name || ""; let s = 0;
+  if (/Premium/i.test(n)) s += 60; else if (/Natural|Neural/i.test(n)) s += 55; else if (/Enhanced|Siri/i.test(n)) s += 45; else if (/Online/i.test(n)) s += 40; else if (/Google/i.test(n)) s += 30;
+  if (/Ava|Zoe|Evan|Nathan|Samantha|Daniel|Serena|Aria|Jenny|Guy|Libby|Sonia|Ryan/i.test(n)) s += 5;
+  if (vnorm(v) === S.state.settings.accent) s += 20;
+  if (/Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy/i.test(n)) s -= 80;
+  return s;
+}
+function englishVoices(){ return voices.filter(v => vnorm(v).toLowerCase().startsWith("en")).sort((a,b) => voiceScore(b) - voiceScore(a)); }
+function voiceQuality(v){ const n = v.name || ""; return /Premium|Natural|Neural/i.test(n) ? "高品質" : /Enhanced|Siri|Online|Google/i.test(n) ? "較自然" : "標準"; }
+function pickVoice(){
+  const pref = getVoicePref();
+  if (pref){ const f = voices.find(v => v.name === pref); if (f) return f; }
+  const en = englishVoices();
+  return en.find(v => vnorm(v) === S.state.settings.accent) || en[0] || null;
+}
+let loopTok = 0;
+function speakRaw(text, rate, onend){
+  if (!hasTTS){ toast("這個瀏覽器不支援語音播放"); if (onend) onend(); return; }
+  if (MIC.on) micStop(true); /* never let the app hear its own voice */
+  try {
+    const busy = speechSynthesis.speaking || speechSynthesis.pending;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = S.state.settings.accent; const v = pickVoice(); if (v) u.voice = v;
+    const r = rate || S.state.settings.rate; u.rate = r;
+    if (onend){
+      /* some Android/Chrome builds never fire onend: fall back to an estimated duration */
+      let fired = false; const fin = () => { if (fired) return; fired = true; clearTimeout(guard); onend(); };
+      const guard = setTimeout(fin, 1500 + text.split(/\s+/).length * 520 / r);
+      u.onend = fin; u.onerror = fin;
+    }
+    /* Chrome sometimes drops an utterance queued right after cancel() */
+    if (busy) setTimeout(() => speechSynthesis.speak(u), 80); else speechSynthesis.speak(u);
+  } catch(e){ toast("語音播放失敗"); if (onend) onend(); }
+}
+function play(text, rate){ loopTok++; speakRaw(text, rate); }
+function stopSpeech(){ loopTok++; if (hasTTS) try { speechSynthesis.cancel(); } catch(e){} }
+function shadowLoop(text, times){
+  const tok = ++loopTok; let k = 0;
+  const gap = Math.min(9000, text.split(/\s+/).length * 480 + 900);
+  const go = () => { if (tok !== loopTok) return; k++;
+    speakRaw(text, null, () => { if (tok !== loopTok) return; if (k < times) setTimeout(go, gap); else toast("換你自評熟練度"); }); };
+  go();
+}
+
+/* ================= SPEECH RECOGNITION (mic) =================
+   Web Speech API. Works best in Chrome / Edge (desktop and Android); iOS Safari 14.5+ partly.
+   Needs https or localhost (GitHub Pages is fine). Typing is always available as a fallback. */
+const SRCls = window.SpeechRecognition || window.webkitSpeechRecognition;
+const hasSTT = !!SRCls;
+const MIC = {rec:null, on:false, ctx:"", base:"", fin:"", tmp:"", t0:0, t1:0, onDone:null, userStop:false};
+function micText(){ return (MIC.base + " " + MIC.fin + " " + MIC.tmp).replace(/\s+/g," ").trim(); }
+function micPaint(){
+  const ta = document.getElementById("ansText"); if (ta && MIC.on) ta.value = micText();
+  document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === MIC.ctx; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
+  const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? "聆聽中…說完按「說完了」" : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
+}
+function micStart(ctx, onDone){
+  if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
+  if (MIC.on) micStop(true);
+  stopSpeech();
+  Object.assign(MIC, {ctx, base:"", fin:"", tmp:"", t0:0, t1:0, onDone, userStop:false, on:true});
+  const ta = document.getElementById("ansText"); if (ta) ta.value = "";
+  const boot = () => {
+    const r = new SRCls(); MIC.rec = r;
+    r.lang = S.state.settings.accent; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    r.onresult = ev => {
+      let f = "", t = "";
+      for (let i = 0; i < ev.results.length; i++){ const x = ev.results[i]; if (x.isFinal) f += " " + x[0].transcript; else t += " " + x[0].transcript; }
+      MIC.fin = f; MIC.tmp = t; if (!MIC.t0) MIC.t0 = Date.now(); MIC.t1 = Date.now(); micPaint();
+    };
+    r.onerror = ev => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed"){ MIC.userStop = true; MIC.on = false; toast("麥克風權限被拒絕。請在網址列左邊的權限設定允許麥克風"); micPaint(); }
+      else if (ev.error === "network"){ MIC.userStop = true; MIC.on = false; toast("語音辨識需要網路連線"); micPaint(); }
+      /* "no-speech" and "aborted" are normal: onend decides what to do */
+    };
+    r.onend = () => {
+      /* mobile browsers end the session after a pause: keep what we have and restart until the user stops */
+      MIC.base = (MIC.base + " " + MIC.fin + " " + MIC.tmp).trim(); MIC.fin = ""; MIC.tmp = "";
+      if (MIC.on && !MIC.userStop){ try { boot(); return; } catch(e){} }
+      const was = MIC.on; MIC.on = false; micPaint();
+      if (was || MIC.userStop){ const cb = MIC.onDone; MIC.onDone = null; if (cb) cb(micText(), MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : 0); }
+    };
+    r.start();
+  };
+  try { boot(); } catch(e){ MIC.on = false; toast("無法啟動麥克風"); micPaint(); return false; }
+  micPaint(); return true;
+}
+/* silent=true: abort without calling onDone (used when navigating or when TTS starts) */
+function micStop(silent){
+  if (!MIC.rec){ MIC.on = false; return; }
+  MIC.userStop = true; if (silent){ MIC.onDone = null; }
+  MIC.on = false;
+  try { silent ? MIC.rec.abort() : MIC.rec.stop(); } catch(e){}
+  micPaint();
+}
+const FILLERS = ["um","uh","er","erm","ah","hmm","mm"];
+/* fluency numbers for one spoken answer */
+function speechStats(text, ms){
+  const w = toks(text); const words = w.length;
+  const fill = w.filter(x => FILLERS.includes(x)).length + (String(text).toLowerCase().match(/\byou know\b|\bi mean\b/g) || []).length;
+  const wpm = ms > 1500 ? Math.round(words / (ms / 60000)) : 0;
+  const sents = String(text).split(/[.!?]+/).filter(s => s.trim()).length;
+  return {words, wpm, fill, secs: Math.round(ms/1000), sents};
+}
+function statsTips(st){
+  const tips = [];
+  if (st.words < 12) tips.push("回答太短。試試 PREP：先講重點 (Point)，再講原因 (Reason)、舉例 (Example)，最後再收一次重點。");
+  else if (st.words > 110) tips.push("回答偏長。會議和 Q&A 先講結論，30 秒內講完最好。");
+  if (st.wpm && st.wpm < 95) tips.push("語速偏慢（母語者對話約 130–160 WPM）。先用短句串起來，不用等想好整句才開口。");
+  if (st.wpm > 175) tips.push("語速偏快，重要的數字和結論要放慢、加重。");
+  if (st.fill >= 3) tips.push(`口頭禪 um / uh 出現 ${st.fill} 次。想不到字時改用 "Let me think…" 或 "The point is…" 之類的過渡句。`);
+  if (!tips.length) tips.push("長度和語速都不錯。下一步：試著加一個具體數字或例子，讓回答更有說服力。");
+  return tips;
+}
+function answerBox(ctx, placeholder){
+  return `<div class="ans">
+    <div class="row"><button class="btn mic" data-mic="${ctx}">🎤 開始說</button><span class="small muted" id="micStat">${hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）"}</span></div>
+    <textarea id="ansText" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder || "說的內容會出現在這裡；也可以直接打字")}"></textarea>
+    <button class="btn" data-submit="${ctx}">送出回答</button>
+  </div>`;
+}
+
+/* ================= SRS ================= */
+const IV = [0,1,3,7,14,30,60,120];
+function nextState(s, g){
+  const now = Date.now(); let b = s ? s.b : 0, due;
+  if (g === 0){ b = 0; due = now + 10*60000; }
+  else if (g === 1){ due = now + Math.max(1, IV[b]*0.5) * DAY; }
+  else if (g === 2){ b = Math.min(b+1, 7); due = now + IV[b]*DAY; }
+  else { b = Math.min(b+2, 7); due = now + IV[b]*DAY*1.2; }
+  return {b, due};
+}
+function resetNewToday(){ const t = today(); if (S.state.newToday.d !== t) S.state.newToday = {d:t, phrase:0, vocab:0}; }
+function bumpStreak(){ const t = today(), st = S.state.streak; if (st.last === t) return; st.count = st.last === yesterday() ? st.count + 1 : 1; st.last = t; }
+function rateItem(item, g){
+  const s = S.state.srs[item.id];
+  if (!s){ resetNewToday(); S.state.newToday[item.kind] = (S.state.newToday[item.kind] || 0) + 1; }
+  const ns = nextState(s, g);
+  S.state.srs[item.id] = {b: ns.b, due: ns.due, n: (s ? s.n : 0) + 1, last: Date.now()};
+  bumpStreak(); persist("state");
+}
+function status(item){
+  const s = S.state.srs[item.id];
+  if (!s) return {cls:"new", t:"新"};
+  if (s.due <= Date.now()) return {cls:"due", t:"到期"};
+  if (s.b === 0) return {cls:"learn", t:"學習中"};
+  if (s.b >= 4) return {cls:"known", t:"已熟 · " + fmtDur(s.due - Date.now())};
+  return {cls:"review", t:"複習 · " + fmtDur(s.due - Date.now())};
+}
+function dueList(kind){ const now = Date.now(); return allItems().filter(i => i.kind === kind && S.state.srs[i.id] && S.state.srs[i.id].due <= now).sort((a,b) => S.state.srs[a.id].due - S.state.srs[b.id].due); }
+function newList(kind){
+  resetNewToday();
+  const limit = kind === "phrase" ? S.state.settings.newPhrase : S.state.settings.newVocab;
+  const left = Math.max(0, limit - (S.state.newToday[kind] || 0));
+  const fresh = allItems().filter(i => i.kind === kind && !S.state.srs[i.id]);
+  fresh.sort((a,b) => (b.id[0] === "c") - (a.id[0] === "c"));
+  return fresh.slice(0, left);
+}
+function todayQueue(kind){ return dueList(kind).concat(newList(kind)); }
+function rateButtons(item, sugg){
+  const s = S.state.srs[item.id]; const names = ["Again","Hard","Good","Easy"]; const zh = ["忘了","勉強","記得","很熟"];
+  return '<div class="rate">' + names.map((n,g) => { const ns = nextState(s, g);
+    return '<button class="btn g'+g+(sugg === g ? " sugg" : "")+'" data-rate="'+g+'">'+zh[g]+'<small>'+n+' · '+fmtDur(ns.due - Date.now())+'</small></button>'; }).join("") + '</div>';
+}
+
+/* ================= DIFF ================= */
+/* Normalise so "I'd"/"I would", "20"/"twenty", "10%"/"ten percent" count as the same words.
+   Matters for dictation and even more for speech recognition, which writes numbers as digits. */
+const ONES = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"];
+const TENS = ["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+function numWords(n){
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n/10)] + (n % 10 ? " " + ONES[n % 10] : "");
+  if (n < 1000) return ONES[Math.floor(n/100)] + " hundred" + (n % 100 ? " " + numWords(n % 100) : "");
+  if (n < 10000) return numWords(Math.floor(n/1000)) + " thousand" + (n % 1000 ? " " + numWords(n % 1000) : "");
+  return String(n);
+}
+const CONTR = [[/\bcan't\b/g,"can not"],[/\bcannot\b/g,"can not"],[/\bwon't\b/g,"will not"],[/\bshan't\b/g,"shall not"],[/\blet's\b/g,"let us"],[/\b(it|that|what|there|here|who|he|she|where|how)'s\b/g,"$1 is"],[/n't\b/g," not"],[/'re\b/g," are"],[/'ve\b/g," have"],[/'ll\b/g," will"],[/'d\b/g," would"],[/\bi'm\b/g,"i am"],[/\bokay\b/g,"ok"],[/\be-mail\b/g,"email"]];
+function normText(s){
+  let t = String(s).toLowerCase().replace(/[’‘`]/g,"'");
+  t = t.replace(/(\d+)\s*%/g, "$1 percent").replace(/(\d),(\d{3})/g, "$1$2");
+  t = t.replace(/\b\d{1,4}\b/g, m => numWords(parseInt(m,10)));
+  CONTR.forEach(([re, rep]) => { t = t.replace(re, rep); });
+  return t;
+}
+function toks(s){ return normText(s).replace(/[-–—\/]/g," ").replace(/[^a-z0-9'\s]/g," ").replace(/'/g,"").split(/\s+/).filter(Boolean); }
+/* light stemming so "validate"/"validated", "match"/"matches" both count as the key word */
+function stem(w){ return w.length > 4 ? w.replace(/(ing|ed|es|s|e)$/,"") : w; }
+function kwCheck(keys, said){
+  const st = toks(said).map(stem);
+  return keys.map(k => { const kt = toks(k).map(stem); let hit = false;
+    for (let i = 0; i + kt.length <= st.length && !hit; i++){ hit = kt.every((x,j) => st[i+j] === x); }
+    return {k, hit}; });
+}
+function align(target, input){
+  const a = toks(target), b = toks(input), n = a.length, m = b.length;
+  const dp = Array.from({length:n+1}, () => new Array(m+1).fill(0));
+  for (let i=n-1;i>=0;i--) for (let j=m-1;j>=0;j--) dp[i][j] = a[i] === b[j] ? dp[i+1][j+1] + 1 : Math.max(dp[i+1][j], dp[i][j+1]);
+  const ops = []; let i = 0, j = 0;
+  while (i < n && j < m){ if (a[i] === b[j]){ ops.push(["ok",a[i]]); i++; j++; } else if (dp[i+1][j] >= dp[i][j+1]){ ops.push(["miss",a[i]]); i++; } else { ops.push(["extra",b[j]]); j++; } }
+  while (i < n) ops.push(["miss",a[i++]]); while (j < m) ops.push(["extra",b[j++]]);
+  const extra = ops.filter(o => o[0] === "extra").length;
+  const acc = n ? Math.max(0, (dp[0][0] - extra*0.5) / n) : 0;
+  return {ops, acc};
+}
+
+/* ================= ROUTING ================= */
+const VIEWS = ["home","practice","vocab","talk","bank"];
+function currentView(){ const h = (location.hash || "").replace("#",""); if (h === "lesson") return "talk"; return VIEWS.includes(h) ? h : "home"; }
+function show(){
+  if ((location.hash || "") === "#lesson"){ TK.mode = "voice"; history.replaceState(null, "", "#talk"); }
+  const v = currentView();
+  document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.dataset.view === v));
+  document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === v));
+  stopSpeech(); micStop(true);
+  if (v === "home") renderHome();
+  /* "today" queues are rebuilt on a new day, so an app left open overnight doesn't show yesterday's list */
+  if (v === "practice" && ((!PR.queue.length && !PR.finished) || (PR.src === "today" && PR.day !== today()))) startPractice();
+  if (v === "practice") renderPractice();
+  if (v === "vocab" && ((!VC.queue.length && !VC.finished) || (VC.src === "today" && VC.day !== today()))) startVocab();
+  if (v === "vocab") renderVocab();
+  if (v === "bank") renderBank();
+  if (v === "talk") renderTalk();
+  window.scrollTo(0,0);
+}
+window.addEventListener("hashchange", show);
+function go(v){ if (location.hash === "#"+v) show(); else location.hash = v; }
+function renderAll(){ show(); }
+
+/* ================= HOME ================= */
+let importArmed = false;
+function renderHome(){
+  const pd = dueList("phrase").length, pn = newList("phrase").length, vd = dueList("vocab").length, vn = newList("vocab").length;
+  const st = S.state.streak; const streak = (st.last === today() || st.last === yesterday()) ? st.count : 0;
+  const lessons = S.log.lessons.slice(-20).reverse();
+  const mistakes = []; lessons.forEach(l => (l.corr || []).forEach(c => { if (mistakes.length < 6) mistakes.push(c); }));
+  const set = S.state.settings;
+  const todaySpeak = S.log.speak.filter(r => r.d === today()).length;
+  const h = new Date().getHours(); const greet = h < 11 ? "Good morning, WJ" : h < 18 ? "Good afternoon, WJ" : "Good evening, WJ";
+  $("#v-home").innerHTML = `
+  <div class="card focus">
+    <div class="row between"><h2>${greet}</h2><span class="label">${today()}</span></div>
+    <p class="muted small">今天建議流程，約 10 分鐘。做完一項就點下一項。</p>
+    <div class="list">
+      <div class="item"><span class="label">01</span><div><div class="en">聽寫複習</div><div class="small muted">${pd} 句到期 · ${pn} 句新的</div></div><button class="btn small primary" data-go="practice" data-mode="dict">開始</button></div>
+      <div class="item"><span class="label">02</span><div><div class="en">Shadowing 跟讀</div><div class="small muted">聽一句、跟著唸、自評</div></div><button class="btn small" data-go="practice" data-mode="shadow">開始</button></div>
+      <div class="item"><span class="label">03</span><div><div class="en">進階字彙</div><div class="small muted">${vd} 個到期 · ${vn} 個新的</div></div><button class="btn small" data-go="vocab">開始</button></div>
+      <div class="item"><span class="label">04</span><div><div class="en">快問快答 ×3</div><div class="small muted">聽問題、5 秒內開口回答、看語速和參考回答 ${todaySpeak ? `· 今天已開口 ${todaySpeak} 次` : ""}</div></div><button class="btn small" data-go="talk" data-tm="qr">開始</button></div>
+      <div class="item"><span class="label">05</span><div><div class="en">情境對練 / AI 對話</div><div class="small muted">客戶、會議、Q&amp;A、面試情境的一來一往</div></div><button class="btn small" data-go="talk" data-tm="${aiKey() ? "ai" : "rp"}">前往</button></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="tile"><b>${streak}</b><span>連續練習天數</span></div>
+    <div class="tile"><b>${pd + vd}<small class="muted" style="font-size:.9rem"> + ${pn + vn} 新</small></b><span>今日到期</span></div>
+    <div class="tile"><b>${Object.keys(S.state.srs).length}</b><span>已學過的句子與字彙</span></div>
+    <div class="tile"><b>${S.log.lessons.length}</b><span>模擬課 / 真人課紀錄</span></div>
+  </div>
+  <div class="card">
+    <h3>最近的錯誤重點</h3>
+    ${mistakes.length ? '<div class="list">' + mistakes.map(c => `<div class="item"><button class="btn icon small soft" data-say="${esc(c.r)}" aria-label="播放">▶</button><div><div class="en">${esc(c.r)}</div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</div></div><span></span></div>`).join("") + '</div>'
+      : '<p class="muted small">上完模擬課後，把 Claude 的回饋貼到「模擬課 → 課後收錄」，更正過的句子會出現在這裡。</p>'}
+  </div>
+  <div class="card">
+    <h3>設定</h3>
+    <div class="grid2">
+      <div class="field"><label for="setRate">預設語速</label><select id="setRate">${[0.7,0.85,1].map(r => `<option value="${r}"${set.rate == r ? " selected" : ""}>${r}×</option>`).join("")}</select></div>
+      <div class="field"><label for="setAccent">口音</label><select id="setAccent"><option value="en-US"${set.accent === "en-US" ? " selected" : ""}>美式 en-US</option><option value="en-GB"${set.accent === "en-GB" ? " selected" : ""}>英式 en-GB</option></select></div>
+      <div class="field"><label for="setNP">每日新句數</label><select id="setNP">${[4,8,12,16].map(n => `<option${set.newPhrase == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
+      <div class="field"><label for="setNV">每日新字彙數</label><select id="setNV">${[3,5,8,10].map(n => `<option${set.newVocab == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
+    </div>
+    <div class="field"><label for="setVoice">語音（只套用在這台裝置）</label><select id="setVoice">${voiceOptions()}</select></div>
+    <div class="row"><button class="btn small primary" id="testVoice">試聽語音</button><span class="small muted" id="voiceInfo">${hasTTS ? "" : "這個瀏覽器不支援語音播放"}</span></div>
+    <details><summary>覺得語音太生硬？下載更自然的語音</summary>
+      <div class="small" style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+        <p><b>iPhone / iPad：</b>設定 → 輔助使用 → 朗讀內容 → 聲音 → 英文 → 下載標示「高品質（Premium）」或「增強（Enhanced）」的聲音，例如 Ava、Zoe、Evan。下載完重新打開這頁，再到上面選它。</p>
+        <p><b>Mac：</b>系統設定 → 輔助使用 → 朗讀內容 → 系統聲音 → 管理聲音，下載英文的 Premium 聲音。</p>
+        <p><b>Windows 電腦：</b>用 Microsoft Edge 打開這頁，會出現名稱有「Online (Natural)」的聲音，例如 Aria、Jenny、Guy，是最接近真人的選擇。</p>
+        <p><b>Android：</b>設定 → 文字轉語音 → 選 Google 語音服務 → 安裝英文（美國）的高品質聲音。</p>
+        <p class="muted">這頁用的是裝置內建的語音，所以音質取決於你的手機或電腦裡裝了哪些聲音。另外，語速 0.85× 以下會比較不自然，熟悉之後建議改成 1.0×。</p>
+      </div>
+    </details>
+    <details><summary>備份與還原</summary>
+      <div class="field" style="margin-top:10px"><label for="backupBox">把全部資料複製出來存好，或貼上備份來還原</label><textarea id="backupBox" placeholder="按「匯出」產生備份，或把之前的備份貼在這裡"></textarea></div>
+      <div class="row"><button class="btn small" id="exportBtn">匯出並複製</button><button class="btn small danger" id="importBtn">${importArmed ? "再按一次確認覆蓋" : "從備份還原"}</button></div>
+    </details>
+  </div>
+  <p class="small muted">口說功能會用到麥克風和瀏覽器的語音辨識：建議用 Chrome 或 Edge（Android、Windows、Mac 都可以），並從 https 網址（例如 GitHub Pages）或 localhost 開啟。iPhone 的 Safari 支援度較差，辨識不到時可以改用打字。</p>`;
+  const v = pickVoice(); const vi = $("#voiceInfo"); if (hasTTS && vi) vi.textContent = v ? "目前語音：" + v.name : "使用系統預設英文語音";
+}
+document.addEventListener("change", e => {
+  const id = e.target.id; const set = S.state.settings;
+  if (id === "setRate"){ set.rate = parseFloat(e.target.value); persist("state"); }
+  if (id === "setAccent"){ set.accent = e.target.value; persist("state"); renderHome(); }
+  if (id === "setVoice"){ setVoicePref(e.target.value); const v = pickVoice(); const vi = $("#voiceInfo"); if (vi) vi.textContent = v ? "目前語音：" + v.name : ""; if (v) play("Hi WJ, this is how I sound now."); }
+  if (id === "setNP"){ set.newPhrase = parseInt(e.target.value,10); persist("state"); renderHome(); }
+  if (id === "setNV"){ set.newVocab = parseInt(e.target.value,10); persist("state"); renderHome(); }
+});
+
+/* ================= PRACTICE ================= */
+const PR = {mode:"dict", src:"today", queue:[], idx:0, checked:false, result:null, hide:false, reveal:false, finished:false, total:0};
+function startPractice(){
+  let q;
+  if (PR.src === "today") q = todayQueue("phrase");
+  else if (PR.src === "my") q = shuffle(S.custom.items.filter(i => i.kind === "phrase"));
+  else q = shuffle(BUILTIN.filter(i => i.kind === "phrase" && i.cat === PR.src));
+  PR.queue = q; PR.idx = 0; PR.total = q.length; PR.checked = false; PR.result = null; PR.reveal = false; PR.finished = q.length === 0; PR.day = today(); PR.read = null;
+}
+function renderPractice(){
+  const srcChips = [["today","今日複習"]].concat(Object.keys(CATS).map(k => [k, CATS[k]]));
+  const item = PR.queue[PR.idx];
+  let body = "";
+  if (!item){
+    body = `<div class="card done"><h2>${PR.total ? "這一輪完成了" : "目前沒有要練的句子"}</h2>
+      <p class="muted small">${PR.src === "today" ? "今天的到期句和新句都練完了。想多練可以選上面的類別自由練習。" : "這個類別練完一輪了。"}</p>
+      <div class="row" style="justify-content:center"><button class="btn primary" id="prRestart">再練一輪</button><button class="btn" data-go="vocab">去練字彙</button></div></div>`;
+  } else if (PR.mode === "dict"){
+    const r = PR.result;
+    body = `<div class="card focus">
+      <div class="row between"><span class="label">聽寫 · ${CATS[item.cat] || "我的"} ${item.src ? "· " + esc(item.src) : ""}</span><span class="pill ${status(item).cls}">${status(item).t}</span></div>
+      <div class="row"><button class="btn primary" data-say="${esc(item.en)}">▶ 播放</button><button class="btn" data-say="${esc(item.en)}" data-rate-sp="0.7">慢速 0.7×</button></div>
+      <div class="field"><label for="dictInput">打出你聽到的句子</label><textarea id="dictInput" autocapitalize="off" autocomplete="off" spellcheck="false" ${PR.checked ? "disabled" : ""}>${esc(PR.typed || "")}</textarea></div>
+      ${!PR.checked ? `<div class="row"><button class="btn primary" id="dictCheck">檢查</button><button class="btn" id="dictGiveUp">看答案</button></div>` : `
+        <div class="row between"><span class="acc">${Math.round(r.acc*100)}%</span><span class="small muted">綠色正確 · 虛線底是漏掉的 · 刪除線是多打或拼錯的</span></div>
+        <div class="diff">${r.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>
+        <div><div class="sentence">${esc(item.en)}</div><div class="zh">${esc(item.zh)}</div></div>
+        <p class="small muted">這句記得多熟？（建議選項已標出）</p>
+        ${rateButtons(item, r.acc >= 0.98 ? 3 : r.acc >= 0.85 ? 2 : r.acc >= 0.6 ? 1 : 0)}`}
+    </div>`;
+  } else {
+    const hidden = PR.hide && !PR.reveal;
+    body = `<div class="card focus">
+      <div class="row between"><span class="label">Shadowing · ${CATS[item.cat] || "我的"}</span><span class="pill ${status(item).cls}">${status(item).t}</span></div>
+      <div class="${hidden ? "blur" : ""}" id="shText" title="${hidden ? "點一下顯示" : ""}"><div class="sentence">${esc(item.en)}</div><div class="zh">${esc(item.zh)}</div></div>
+      <div class="row"><button class="btn primary" data-say="${esc(item.en)}">▶ 播放</button><button class="btn" data-say="${esc(item.en)}" data-rate-sp="0.7">慢速</button><button class="btn soft" id="shLoop">跟讀 ×3</button><button class="btn icon" id="shStop" aria-label="停止">■</button></div>
+      <p class="small muted">「跟讀 ×3」會播三次，每次之後停頓，讓你跟著唸出來。注意連音、重音和句尾語調。</p>
+      <div class="row"><button class="btn mic" data-mic="read">🎤 開始說</button><span class="small muted" id="micStat">${hasSTT ? "唸一次給 app 聽，看看哪些字沒被聽懂" : "這個瀏覽器不支援語音辨識（建議用 Chrome / Edge）"}</span></div>
+      <textarea id="ansText" style="display:none"></textarea>
+      ${PR.read && PR.read.id === item.id ? `<div class="row between"><span class="acc">${Math.round(PR.read.acc*100)}%</span><span class="small muted">機器聽懂的比例 · 虛線是沒聽到或聽錯的字</span></div>
+        <div class="diff">${PR.read.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>
+        <p class="small muted">${PR.read.acc >= 0.9 ? "很清楚！可以改用盲跟讀或調快語速挑戰。" : "虛線的字通常是發音、重音或連音的問題：按 ▶ 慢速再聽一次，專心模仿那幾個字。"}</p>` : ""}
+      <p class="small muted">跟讀起來順嗎？</p>
+      ${rateButtons(item, PR.read && PR.read.id === item.id ? (PR.read.acc >= 0.95 ? 3 : PR.read.acc >= 0.8 ? 2 : PR.read.acc >= 0.55 ? 1 : 0) : null)}
+    </div>`;
+  }
+  const pct = PR.total ? Math.round((PR.idx / PR.total) * 100) : 0;
+  $("#v-practice").innerHTML = `
+    <div class="seg" role="tablist"><button class="${PR.mode === "dict" ? "on" : ""}" data-pmode="dict">聽寫 Dictation</button><button class="${PR.mode === "shadow" ? "on" : ""}" data-pmode="shadow">跟讀 Shadowing</button></div>
+    <div class="chips">${srcChips.map(c => `<button class="chip${PR.src === c[0] ? " on" : ""}" data-psrc="${c[0]}">${c[1]}</button>`).join("")}</div>
+    ${PR.mode === "shadow" ? `<label class="row small"><input type="checkbox" id="shHide" ${PR.hide ? "checked" : ""}> 盲跟讀：先隱藏文字，只靠聽</label>` : ""}
+    <div class="row between small muted"><span>${item ? `第 ${PR.idx+1} / ${PR.total} 句` : ""}</span><span>語速 ${S.state.settings.rate}× · ${S.state.settings.accent}</span></div>
+    <div class="progress"><i style="width:${pct}%"></i></div>
+    ${body}`;
+  const ta = $("#dictInput"); if (ta && !PR.checked) ta.addEventListener("input", () => { PR.typed = ta.value; });
+}
+function nextPractice(){ PR.idx++; PR.checked = false; PR.result = null; PR.typed = ""; PR.reveal = false; PR.read = null; stopSpeech(); micStop(true); renderPractice(); }
+
+/* ================= VOCAB ================= */
+const VC = {src:"today", queue:[], idx:0, flipped:false, finished:false, total:0};
+function startVocab(){
+  let q = VC.src === "today" ? todayQueue("vocab") : shuffle(allItems().filter(i => i.kind === "vocab"));
+  VC.queue = q; VC.idx = 0; VC.total = q.length; VC.flipped = false; VC.finished = q.length === 0; VC.day = today();
+}
+function renderVocab(){
+  const item = VC.queue[VC.idx];
+  let card;
+  if (!item){
+    card = `<div class="card done"><h2>${VC.total ? "字彙這一輪完成了" : "目前沒有要複習的字彙"}</h2><p class="muted small">可以切換到「全部字彙」自由練習，或到句庫新增自己的字彙。</p><div class="row" style="justify-content:center"><button class="btn primary" id="vcRestart">再來一輪</button></div></div>`;
+  } else {
+    card = `<div class="card focus flash">
+      <div class="row between" style="width:100%"><span class="label">字彙 · ${VC.idx+1}/${VC.total}</span><span class="pill ${status(item).cls}">${status(item).t}</span></div>
+      <div class="word">${esc(item.en)}</div>
+      <button class="btn small soft" data-say="${esc(item.en)}">▶ 唸給我聽</button>
+      ${VC.flipped ? `<div style="display:flex;flex-direction:column;gap:8px;width:100%;text-align:left">
+          <div class="en" style="font-size:1.05rem">${esc(item.zh)}</div>
+          ${item.ex ? `<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><button class="btn icon small" data-say="${esc(item.ex)}" aria-label="播放例句">▶</button><div class="sentence" style="font-size:1rem">${esc(item.ex)}</div></div>` : ""}
+          ${rateButtons(item, null)}</div>`
+        : `<p class="small muted">先想想意思，再試著用它造一個跟工作有關的句子並唸出來。</p><button class="btn primary block" id="vcFlip">翻面看意思</button>`}
+    </div>`;
+  }
+  $("#v-vocab").innerHTML = `
+    <div class="seg"><button class="${VC.src === "today" ? "on" : ""}" data-vsrc="today">今日複習</button><button class="${VC.src === "all" ? "on" : ""}" data-vsrc="all">全部字彙</button></div>
+    <div class="progress"><i style="width:${VC.total ? Math.round(VC.idx/VC.total*100) : 0}%"></i></div>
+    ${card}
+    <p class="small muted">內建 ${VOCAB.length} 個母語人士在職場常用的道地說法，也可以在「句庫」新增自己在美劇、會議上聽到的字。</p>`;
+}
+
+/* ================= BANK ================= */
+const BK = {filter:"all", q:"", armed:null};
+function bankList(){
+  let list = allItems();
+  if (BK.filter === "all") list = list.filter(i => i.kind === "phrase");
+  else if (BK.filter === "v") list = list.filter(i => i.kind === "vocab");
+  else if (BK.filter === "my") list = S.custom.items.slice().reverse();
+  else list = list.filter(i => i.cat === BK.filter && i.kind === "phrase");
+  if (BK.q){ const q = BK.q.toLowerCase(); list = list.filter(i => (i.en + " " + i.zh + " " + (i.ex || "")).toLowerCase().includes(q)); }
+  return list;
+}
+/* only the list re-renders while typing, so the search box keeps focus and Chinese IME composition isn't broken */
+function renderBankList(){
+  const list = bankList(); const box = $("#bkList"); if (!box) return;
+  box.innerHTML = `<div class="row between"><span class="label">${list.length} 筆</span><span class="small muted">點 ▶ 播放</span></div>
+      <div class="list">${list.length ? list.map(i => { const s = status(i); return `<div class="item">
+        <button class="btn icon small soft" data-say="${esc(i.en)}" aria-label="播放">▶</button>
+        <div><div class="en">${esc(i.en)}</div><div class="small zh">${esc(i.zh)}</div>${i.ex ? `<div class="small muted">${esc(i.ex)}</div>` : ""}${i.src ? `<div class="label" style="margin-top:4px">${esc(i.src)}</div>` : ""}</div>
+        <div class="meta"><span class="pill ${s.cls}">${s.t}</span>${String(i.id)[0] === "c" ? `<button class="btn small danger" data-del="${esc(i.id)}">${BK.armed === i.id ? "確定刪除" : "刪除"}</button>` : ""}</div></div>`; }).join("")
+        : `<p class="muted small" style="padding:12px 0">${BK.filter === "my" ? "還沒有自己的句子。看美劇、上 DMM 或模擬課時聽到好句子，就在上面新增。" : "找不到符合的句子。"}</p>`}</div>`;
+}
+function renderBank(){
+  const chips = [["all","全部句子"]].concat(Object.keys(CATS).map(k => [k,CATS[k]])).concat([["v","字彙"]]);
+  $("#v-bank").innerHTML = `
+    <div class="card">
+      <h2>句庫</h2>
+      <input type="search" id="bkSearch" placeholder="搜尋英文或中文" value="${esc(BK.q)}" aria-label="搜尋句庫">
+      <div class="chips">${chips.map(c => `<button class="chip${BK.filter === c[0] ? " on" : ""}" data-bk="${c[0]}">${c[1]}</button>`).join("")}</div>
+      <details ${S.custom.items.length ? "" : "open"}><summary>新增句子或字彙</summary>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+          <div class="seg"><button class="${(BK.addKind || "phrase") === "phrase" ? "on" : ""}" data-addkind="phrase">句子</button><button class="${BK.addKind === "vocab" ? "on" : ""}" data-addkind="vocab">字彙</button></div>
+          <div class="field"><label for="addEn">${BK.addKind === "vocab" ? "英文字彙或片語" : "英文句子"}</label><input type="text" id="addEn" autocapitalize="off" placeholder="${BK.addKind === "vocab" ? "例：touch base" : "例：Let's take this offline."}"></div>
+          <div class="field"><label for="addZh">中文意思</label><input type="text" id="addZh"></div>
+          ${BK.addKind === "vocab" ? `<div class="field"><label for="addEx">例句（選填）</label><input type="text" id="addEx" autocapitalize="off"></div>` : ""}
+          <div class="field"><label for="addSrc">來源</label><select id="addSrc">${SOURCES.map(s => `<option>${s}</option>`).join("")}</select></div>
+          <button class="btn primary" id="addBtn">加入句庫</button>
+          <details><summary class="small">一次貼上很多句</summary>
+            <div class="field" style="margin-top:8px"><label for="bulkBox">一行一句：「英文 | 中文」，中文可省略（例如從 Language Reactor 或課堂筆記複製）</label><textarea id="bulkBox" placeholder="Let's take this offline. | 這個會後再談&#10;It's a moving target. | 目標一直在變"></textarea></div>
+            <button class="btn" id="bulkBtn">全部加入</button>
+          </details>
+        </div>
+      </details>
+    </div>
+    <div class="card" id="bkList"></div>`;
+  renderBankList();
+  const sb = $("#bkSearch"); let composing = false;
+  sb.addEventListener("compositionstart", () => { composing = true; });
+  sb.addEventListener("compositionend", () => { composing = false; BK.q = sb.value; renderBankList(); });
+  sb.addEventListener("input", () => { if (composing) return; BK.q = sb.value; clearTimeout(BK.t); BK.t = setTimeout(renderBankList, 200); });
+}
+function addItems(arr, src){
+  const seen = new Set(allItems().map(i => i.en.trim().toLowerCase())); let n = 0;
+  arr.forEach(a => { const en = (a.en || "").trim(); if (!en || seen.has(en.toLowerCase())) return; seen.add(en.toLowerCase());
+    const it = {id: uid(), kind: a.kind || "phrase", cat: "my", en, zh: (a.zh || "").trim(), src: a.src || src || "其他", added: today()};
+    if (a.ex) it.ex = a.ex.trim(); S.custom.items.push(it); n++; });
+  if (n) persist("custom");
+  return n;
+}
+
+/* ================= TALK: speaking & conversation =================
+   qr    = 快問快答: hear a question, answer within 5 s, get fluency numbers + model answer
+   rp    = 情境對練: scripted role-play, Chinese cue -> you say it -> key-word check + model answer
+   ai    = AI 對話: free conversation with Claude (user's own API key), live corrections + hints
+   voice = the original "模擬課" page: prompt for Claude voice mode, paste feedback back */
+const TK = {mode:"qr"};
+function renderTalk(){
+  const modes = [["qr","快問快答"],["rp","情境對練"],["ai","AI 對話"],["voice","Voice 課"]];
+  $("#v-talk").innerHTML = `<div class="seg s4" role="tablist">${modes.map(m => `<button class="${TK.mode === m[0] ? "on" : ""}" data-tmode="${m[0]}">${m[1]}</button>`).join("")}</div>
+    <div id="talkBody" style="display:flex;flex-direction:column;gap:14px"></div>`;
+  if (TK.mode === "qr") renderQR();
+  else if (TK.mode === "rp") renderRP();
+  else if (TK.mode === "ai") renderAI();
+  else { $("#talkBody").innerHTML = `<div id="v-lesson" style="display:flex;flex-direction:column;gap:14px"></div>`; renderLesson(); }
+}
+function speakSummary(){
+  const L = S.log.speak, td = L.filter(r => r.d === today()).length;
+  const w = L.filter(r => r.wpm).slice(-20); const avg = w.length ? Math.round(w.reduce((a,r) => a + r.wpm, 0) / w.length) : 0;
+  const f = L.filter(r => r.w).slice(-20); const fill = f.length ? (f.reduce((a,r) => a + (r.f || 0), 0) / f.length).toFixed(1) : "—";
+  return `<div class="grid2"><div class="tile"><b>${td}</b><span>今天開口次數</span></div><div class="tile"><b>${avg || "—"}</b><span>最近平均語速 WPM</span></div>
+    <div class="tile"><b>${L.length}</b><span>累計開口次數</span></div><div class="tile"><b>${fill}</b><span>每次平均 um / uh</span></div></div>`;
+}
+/* shared: what happens with a spoken (or typed) answer */
+function onMicDone(ctx){ return (text, ms) => { if (!String(text).trim()){ toast("沒有聽到內容，再說一次，或直接打字"); return; } submitAnswer(ctx, text, ms); }; }
+function submitAnswer(ctx, text, ms){
+  text = String(text).trim(); if (!text) return;
+  if (ctx === "qr"){ const q = qrCur(); const st = speechStats(text, ms); QR.res = {text, st, ai:null}; QR.phase = "done"; clearInterval(QR.cdT); logSpeak({k:"qr", id:q.id, w:st.words, wpm:st.wpm, f:st.fill}); renderQR(); }
+  else if (ctx === "rp"){ const t = rpScript().turns[RP.turn]; const st = speechStats(text, ms); const kws = kwCheck(t[3], text);
+    RP.res = {text, st, kws, cov: kws.filter(k => k.hit).length / kws.length}; RP.scores[RP.turn] = RP.res.cov;
+    logSpeak({k:"rp", id:rpScript().id + "-" + RP.turn, w:st.words, wpm:st.wpm, f:st.fill, cov:RP.res.cov}); renderRP(); }
+  else if (ctx === "read"){ const it = PR.queue[PR.idx]; if (!it) return; const r = align(it.en, text); PR.read = {id:it.id, acc:r.acc, ops:r.ops}; logSpeak({k:"read", id:it.id, acc:Math.round(r.acc*100)/100}); renderPractice(); }
+  else if (ctx === "ai"){ const st = speechStats(text, ms); if (ms) logSpeak({k:"ai", w:st.words, wpm:st.wpm, f:st.fill}); else logSpeak({k:"ai", w:st.words}); aiSend(text); }
+}
+
+/* ---------- 快問快答 ---------- */
+const QR = {cat:"all", order:[], idx:0, phase:"ask", res:null, showQ:false, showHint:false, cdT:null, aiBusy:false};
+function qrStart(){ QR.order = shuffle(QA.filter(q => QR.cat === "all" || q.cat === QR.cat)); QR.idx = 0; qrReset(); }
+function qrReset(){ QR.phase = "ask"; QR.res = null; QR.showQ = false; QR.showHint = false; clearInterval(QR.cdT); }
+function qrCur(){ return QR.order[QR.idx]; }
+function qrAsk(){
+  const q = qrCur(); if (!q) return; clearInterval(QR.cdT);
+  loopTok++; const tok = loopTok;
+  speakRaw(q.q, null, () => {
+    if (tok !== loopTok || QR.phase !== "ask") return;
+    let n = 5;
+    const tick = () => { const el = $("#qrCd");
+      if (tok !== loopTok || QR.phase !== "ask" || MIC.on){ clearInterval(QR.cdT); if (el) el.textContent = ""; return; }
+      if (n <= 0){ clearInterval(QR.cdT); if (el) el.textContent = "開口！"; if (hasSTT) micStart("qr", onMicDone("qr")); return; }
+      if (el) el.textContent = "準備 " + n + " 秒"; n--; };
+    tick(); QR.cdT = setInterval(tick, 1000);
+  });
+}
+function renderQR(){
+  if (!QR.order.length) qrStart();
+  const q = qrCur(); const r = QR.res;
+  let res = "";
+  if (QR.phase === "done" && r){
+    const st = r.st;
+    res = `<div class="field"><span class="label">你的回答</span><p>${esc(r.text)}</p></div>
+      <div class="metrics"><div><b>${st.secs || "—"}</b><span>秒</span></div><div><b>${st.words}</b><span>字數</span></div><div><b>${st.wpm || "—"}</b><span>WPM</span></div><div><b>${st.fill}</b><span>um / uh</span></div></div>
+      ${statsTips(st).map(t => `<div class="fb">${esc(t)}</div>`).join("")}
+      ${r.ai ? `<div class="fb good"><span class="label">AI 修改版</span><span>${esc(r.ai.better)}</span>${r.ai.notes.map(n => `<span class="small">· ${esc(n)}</span>`).join("")}<div class="row"><button class="btn small soft" data-say="${esc(r.ai.better)}">▶ 聽修改版</button><button class="btn small" id="qrSaveAi">加入句庫</button></div></div>`
+        : aiKey() ? `<button class="btn soft" id="qrAiFix" ${QR.aiBusy ? "disabled" : ""}>${QR.aiBusy ? "AI 批改中…" : "請 AI 幫我改成更自然的說法"}</button>` : ""}
+      <div class="field"><span class="label">參考回答</span><div class="sentence" style="font-size:1rem">${esc(q.a)}</div></div>
+      <div class="row"><button class="btn soft" data-say="${esc(q.a)}">▶ 聽參考回答</button><button class="btn" id="qrShadow">跟讀 ×2</button><button class="btn" id="qrSave">加入句庫</button></div>
+      <p class="small muted">建議：聽參考回答 → 跟讀 → 按「重答」用自己的話再講一次。第二次通常會順很多。</p>
+      <div class="row"><button class="btn" id="qrRetry">重答</button><button class="btn primary" id="qrNext">下一題 →</button></div>`;
+  }
+  $("#talkBody").innerHTML = `
+    <div class="chips">${Object.keys(QA_CATS).map(k => `<button class="chip${QR.cat === k ? " on" : ""}" data-qcat="${k}">${QA_CATS[k]}</button>`).join("")}</div>
+    <div class="card focus">
+      <div class="row between"><span class="label">快問快答 · ${QR.idx+1}/${QR.order.length} · ${QA_CATS[q.cat]}</span><span class="countdown" id="qrCd"></span></div>
+      <p class="small muted">像真的被問到一樣：先只用聽的，聽完 5 秒後麥克風會自動打開，直接開口回答（30–60 秒）。</p>
+      <div class="row"><button class="btn primary" id="qrAsk">▶ 聽問題</button><button class="btn" data-say="${esc(q.q)}" data-rate-sp="0.7">慢速</button></div>
+      <div class="${QR.showQ || QR.phase === "done" ? "" : "blur"}" data-act="qrShowQ" title="點一下顯示題目"><div class="sentence">${esc(q.q)}</div></div>
+      ${QR.showHint || QR.phase === "done" ? `<div class="fb"><span><b>可以講：</b>${esc(q.hint)}</span></div>` : `<button class="btn small soft" id="qrHint">卡住了？看要講哪些點</button>`}
+      ${QR.phase === "ask" ? answerBox("qr", "說完按「說完了」；不方便出聲時也可以打字") : res}
+    </div>
+    ${speakSummary()}`;
+}
+async function qrAiFix(){
+  const q = qrCur(); if (!QR.res || QR.aiBusy) return; QR.aiBusy = true; renderQR();
+  try {
+    const out = await callClaude(`You are an English speaking coach for WJ, a TCAD director in the semiconductor industry in Taiwan. His answer came from speech recognition, so ignore punctuation, capitalization and obvious recognition errors.
+Reply in exactly this format and nothing else:
+BETTER: <a natural, spoken version of HIS answer that keeps his ideas and level of detail, under 70 words>
+NOTE: <one short note in Traditional Chinese about a grammar, word-choice or structure issue>
+Write 1 to 3 NOTE lines.`, [{role:"user", content:`Question: ${q.q}\nMy spoken answer: ${QR.res.text}`}], 3000);
+    const better = (out.text.match(/^\s*BETTER\s*[:：]\s*(.+)$/im) || [,""])[1].trim();
+    const notes = [...out.text.matchAll(/^\s*NOTE\s*[:：]\s*(.+)$/gim)].map(m => m[1].trim());
+    QR.res.ai = {better: better || out.text, notes};
+  } catch(e){ toast(e.message === "NOKEY" ? "先到「AI 對話」設定 API key" : e.message); }
+  QR.aiBusy = false; if (TK.mode === "qr" && currentView() === "talk") renderQR();
+}
+
+/* ---------- 情境對練 ---------- */
+const RP = {sid:SCRIPTS[0].id, turn:0, res:null, scores:[], done:false, hideP:false, showP:false, showKw:false, played:-1};
+function rpScript(){ return SCRIPTS.find(s => s.id === RP.sid) || SCRIPTS[0]; }
+function rpReset(sid){ if (sid) RP.sid = sid; RP.turn = 0; RP.res = null; RP.scores = []; RP.done = false; RP.showP = false; RP.showKw = false; RP.played = -1; }
+function renderRP(){
+  const s = rpScript(); const t = s.turns[RP.turn];
+  let card;
+  if (RP.done){
+    const avg = RP.scores.length ? Math.round(RP.scores.reduce((a,b) => a + (b || 0), 0) / s.turns.length * 100) : 0;
+    const nx = SCRIPTS[(SCRIPTS.indexOf(s) + 1) % SCRIPTS.length];
+    card = `<div class="card done"><h2>這個情境完成了</h2><p class="acc">${avg}%</p><p class="muted small">關鍵字平均使用率。沒用到的關鍵字不代表講錯，只是下次可以試著加進去。</p>
+      <div class="row" style="justify-content:center"><button class="btn" id="rpAgain">再練一次</button><button class="btn primary" data-rps="${nx.id}">下一個：${esc(nx.zh)}</button></div>
+      ${aiKey() ? `<button class="btn soft" data-tmode="ai">用 AI 自由對話再練這個主題</button>` : ""}</div>`;
+  } else {
+    const r = RP.res; const hidden = RP.hideP && !RP.showP && !r;
+    card = `<div class="card focus">
+      <div class="row between"><span class="label">${esc(s.zh)} · ${RP.turn+1}/${s.turns.length}</span><span class="small muted">對方：${esc(s.role)}</span></div>
+      <div class="chat"><div class="bub ai"><div class="${hidden ? "blur" : ""}" data-act="rpShowP" title="點一下顯示"><span class="sentence" style="font-size:1.05rem">${esc(t[0])}</span></div>
+        <div class="tools"><button class="btn small soft" id="rpPlay">▶ 再聽一次</button><button class="btn small" data-say="${esc(t[0])}" data-rate-sp="0.7">慢速</button></div></div></div>
+      <div class="fb"><span><b>你想表達：</b>${esc(t[1])}</span>
+        ${RP.showKw || r ? "" : `<button class="btn small" id="rpKw" style="align-self:flex-start">提示關鍵字</button>`}
+        ${RP.showKw && !r ? `<span>${t[3].map(k => `<span class="kw">${esc(k)}</span>`).join("")}</span>` : ""}</div>
+      ${!r ? answerBox("rp", "用英文回答對方（不用跟範例一字不差）") : `
+        <div class="field"><span class="label">你說的</span><p>${esc(r.text)}</p></div>
+        <div><span class="label">關鍵字</span><div>${r.kws.map(k => `<span class="kw ${k.hit ? "hit" : "miss"}">${k.hit ? "✓ " : ""}${esc(k.k)}</span>`).join("")}</div></div>
+        <div class="fb ${r.cov >= 0.99 ? "good" : r.cov < 0.5 ? "bad" : ""}">${r.cov >= 0.99 ? "關鍵內容都講到了！" : "沒用到的關鍵字可以試著加進去。意思對就好，不必和範例一樣。"}${r.st.wpm ? `<span class="small">語速 ${r.st.wpm} WPM · um/uh ${r.st.fill} 次</span>` : ""}</div>
+        <div class="field"><span class="label">參考說法</span><div class="sentence" style="font-size:1rem">${esc(t[2])}</div></div>
+        <div class="row"><button class="btn soft" data-say="${esc(t[2])}">▶ 聽參考說法</button><button class="btn" id="rpSave">加入句庫</button></div>
+        <div class="row"><button class="btn" id="rpRetry">重說</button><button class="btn primary" id="rpNext">${RP.turn + 1 < s.turns.length ? "下一句 →" : "完成"}</button></div>`}
+    </div>`;
+  }
+  $("#talkBody").innerHTML = `
+    <div class="chips">${SCRIPTS.map(x => `<button class="chip${RP.sid === x.id ? " on" : ""}" data-rps="${x.id}">${esc(x.zh)}</button>`).join("")}</div>
+    <label class="row small"><input type="checkbox" id="rpHide" ${RP.hideP ? "checked" : ""}> 聽力模式：對方的話先隱藏，只靠聽</label>
+    ${card}
+    <p class="small muted">對方的話會自動唸出來。看中文提示，用自己的英文回應，再和參考說法比較。練熟之後到「AI 對話」用同樣主題自由對答。</p>`;
+  if (!RP.done && RP.played !== RP.turn && !RP.res){ RP.played = RP.turn; setTimeout(() => play(t[0]), 250); }
+}
+
+/* ---------- AI 對話 (Claude Messages API, called directly from the browser with the user's own key) ---------- */
+const AIK = "wj-english-lab-ai"; /* per device; never included in backups or cloud sync */
+let AI_KEY_SESSION = "";
+function aiConf(){ try { return JSON.parse(localStorage.getItem(AIK) || "{}") || {}; } catch(e){ return {}; } }
+function aiSaveConf(c){ try { localStorage.setItem(AIK, JSON.stringify(c)); } catch(e){} }
+function aiKey(){ return AI_KEY_SESSION || aiConf().key || ""; }
+function aiModel(){ return aiConf().model || "claude-opus-5-5"; }
+const AI_MODELS = [["claude-opus-5-5","Claude Opus 5.5 · 最自然（預設）"],["claude-sonnet-5-5","Claude Sonnet 5.5 · 較快"],["claude-haiku-5-5","Claude Haiku 5.5 · 最快、最便宜"]];
+const AI_ROLES = {intro:"another engineer WJ just met during a coffee break at the conference", customer:"a customer engineer reviewing WJ's simulation results", disagree:"a project manager who wants to cut corners and disagrees with WJ", qa:"an audience member asking tough technical questions after WJ's talk", interview:"the hiring manager interviewing WJ for a senior TCAD role", teach:"a new engineer on WJ's team who keeps asking questions", smalltalk:"a friendly colleague from another company", vendor:"an EDA vendor's sales engineer", travel:"hotel, restaurant or airport staff", free:"a friendly native English speaker who is curious about WJ's work and life"};
+const AI = {topic:"customer", custom:"", level:"B2", hide:false, hands:true, msgs:[], view:[], busy:false, err:"", started:false, ending:false, parsed:null, draft:""};
+function aiScenario(){
+  if (AI.topic === "custom") return {zh: AI.custom || "自訂主題", en: AI.custom || "a work conversation", role: "the other person in this scenario"};
+  if (AI.topic === "free") return {zh:"自由聊天", en:"Free conversation about work, hobbies and life", role: AI_ROLES.free};
+  const t = TOPICS.find(x => x.id === AI.topic) || TOPICS[0]; return {zh:t.zh, en:t.en, role:AI_ROLES[t.id] || "the other person in this scenario"};
+}
+async function callClaude(system, messages, maxTokens){
+  const key = aiKey(); if (!key) throw new Error("NOKEY");
+  const model = aiModel();
+  const body = {model, max_tokens: maxTokens || 4000, system, messages, output_config:{effort:"low"}};
+  const headers = {"content-type":"application/json", "x-api-key":key, "anthropic-version":"2026-10-21", "anthropic-dangerous-direct-browser-access":"true"};
+  /* server-side fallback if a safety classifier declines (not offered for Haiku) */
+  if (model !== "claude-haiku-5-5"){ body.fallbacks = "default"; headers["anthropic-beta"] = "server-side-fallback-2026-07-01"; }
+  let res;
+  try { res = await fetch("https://api.anthropic.com/v1/messages", {method:"POST", headers, body:JSON.stringify(body)}); }
+  catch(e){ throw new Error("連不到 Claude（api.anthropic.com），請確認網路"); }
+  const j = await res.json().catch(() => null);
+  if (!res.ok){
+    const m = (j && j.error && j.error.message) || ("HTTP " + res.status);
+    if (res.status === 401) throw new Error("API key 無效，請重新設定");
+    if (res.status === 429) throw new Error("請求太頻繁或額度用完，稍等一下再試");
+    if (res.status >= 500) throw new Error("Claude 暫時忙碌，請稍後再試");
+    throw new Error("Claude 回傳錯誤：" + m);
+  }
+  if (!j || j.stop_reason === "refusal") throw new Error("Claude 沒有回答這個內容，換個說法再試");
+  const text = (j.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
+  return {text, content: j.content || []};
+}
+function aiSystem(){
+  const sc = aiScenario();
+  const lvl = {B1:"intermediate (B1): use common words and fairly short sentences", B2:"upper-intermediate (B2): natural workplace English", C1:"advanced (C1): native-level English, idioms, and challenging follow-up questions"}[AI.level];
+  return `You are an English conversation partner for WJ, a TCAD director at a semiconductor foundry (UMC) in Taiwan. WJ is practicing spoken English for real work situations: meetings, customer reviews, conference Q&A, interviews and small talk.
+
+Scenario: ${sc.en}
+Your role: ${sc.role}. Stay in character and keep it realistic.
+WJ's level: ${lvl}.
+Use ${S.state.settings.accent === "en-GB" ? "British" : "American"} English.
+
+How to talk:
+- Your reply is read aloud by text-to-speech. Keep it to 1-3 short sentences (under 45 words). No lists, no markdown, no emojis, no stage directions.
+- Ask one thing at a time and usually end with a question or prompt that makes WJ speak.
+- Make it gradually more challenging: ask follow-up questions, ask for numbers, reasons or examples, and push back politely, like a real person in this role would.
+- WJ's messages come from speech recognition. Ignore punctuation, capitalization and obvious recognition errors (homophones, oddly spelled technical terms) and never correct those.
+
+Answer in exactly this format, three lines, nothing else:
+FIX: <WJ's last sentence> => <a corrected, more natural version>
+REPLY: <what you say next, in character>
+HINT: <one natural sentence WJ could say next>
+Write "FIX: none" when WJ's last message has no real grammar or word-choice problem, and always for your first turn.`;
+}
+function parseAI(text){
+  const o = {fix:null, reply:"", hint:""}; let cur = null;
+  String(text).split(/\r?\n/).forEach(line => {
+    const s = line.trim().replace(/\*\*/g, ""); let m;
+    if ((m = s.match(/^FIX\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim(); const mm = v.match(/^(.+?)\s*(?:=>|→|->)\s*(.+)$/);
+      if (mm && !/^none\b/i.test(v)) o.fix = {w: mm[1].replace(/^["“]|["”]$/g, ""), r: mm[2].replace(/^["“]|["”]$/g, "")}; }
+    else if ((m = s.match(/^REPLY\s*[:：]\s*(.*)$/i))){ o.reply = m[1]; cur = "reply"; }
+    else if ((m = s.match(/^HINT\s*[:：]\s*(.*)$/i))){ o.hint = m[1]; cur = "hint"; }
+    else if (s && cur){ o[cur] += " " + s; }
+  });
+  if (!o.reply) o.reply = String(text).replace(/^\s*(FIX|HINT)\s*[:：].*$/gim, "").trim();
+  return o;
+}
+async function aiTurn(){
+  AI.busy = true; AI.err = ""; renderAI();
+  try {
+    const out = await callClaude(aiSystem(), AI.msgs, 4000);
+    AI.msgs.push({role:"assistant", content: out.content.length ? out.content : out.text});
+    const p = parseAI(out.text);
+    if (p.fix){ for (let i = AI.view.length - 1; i >= 0; i--) if (AI.view[i].who === "me"){ AI.view[i].fix = p.fix; break; } }
+    AI.view.push({who:"ai", text:p.reply, hint:p.hint, showHint:false, show:!AI.hide});
+    AI.busy = false; renderAI();
+    loopTok++; const tok = loopTok;
+    speakRaw(p.reply, null, () => { if (tok !== loopTok || !AI.hands || !AI.started || AI.busy || currentView() !== "talk" || TK.mode !== "ai") return; micStart("ai", onMicDone("ai")); });
+  } catch(e){
+    AI.busy = false;
+    const last = AI.msgs[AI.msgs.length - 1];
+    if (last && last.role === "user"){ AI.msgs.pop(); const v = AI.view[AI.view.length - 1]; if (v && v.who === "me"){ AI.view.pop(); AI.draft = v.text; } }
+    AI.err = e.message === "NOKEY" ? "請先設定 API key" : e.message; renderAI();
+  }
+}
+function aiStart(){
+  if (!aiKey()){ toast("請先輸入 API key"); return; }
+  Object.assign(AI, {msgs:[{role:"user", content:"(We are starting now. Open the conversation in character with your first line.)"}], view:[], started:true, parsed:null, err:"", draft:""});
+  aiTurn();
+}
+function aiSend(text){ if (!AI.started || AI.busy) return; AI.draft = ""; AI.view.push({who:"me", text, fix:null}); AI.msgs.push({role:"user", content:text}); aiTurn(); }
+async function aiEnd(){
+  if (AI.view.filter(v => v.who === "me").length === 0){ AI.started = false; renderAI(); return; }
+  micStop(true); stopSpeech(); AI.ending = true; renderAI();
+  try {
+    const out = await callClaude(aiSystem(), AI.msgs.concat({role:"user", content:"(The conversation is over. Step out of the role. Do not use the FIX/REPLY/HINT format now.)\n" + FB_CMD}), 6000);
+    const p = parseFeedback(out.text);
+    /* add the live corrections from the conversation that the summary didn't already include */
+    const seen = new Set(p.items.map(i => i.en.toLowerCase()));
+    AI.view.filter(v => v.who === "me" && v.fix).forEach(v => { if (!seen.has(v.fix.r.toLowerCase())){ seen.add(v.fix.r.toLowerCase()); p.corr.push({w:v.fix.w, r:v.fix.r}); p.items.push({en:v.fix.r, zh:"更正：" + v.fix.w, tag:"更正", on:true}); } });
+    AI.parsed = p; AI.started = false;
+    LS.parsed = p; LS.src = "Claude AI 對話"; LS.saveTopic = "AI 對話：" + aiScenario().zh;
+  } catch(e){ AI.err = e.message; }
+  AI.ending = false; renderAI();
+}
+function parsedBlock(p){
+  return `<div><span class="label">找到 ${p.items.length} 句 ${p.hw ? "· 有作業" : ""}</span>
+    ${p.items.map((it,k) => `<label class="check" for="pk${k}"><input type="checkbox" id="pk${k}" data-pk="${k}" ${it.on ? "checked" : ""}><span><span class="en">${esc(it.en)}</span><br><span class="small zh">${esc(it.tag)} · ${esc(it.zh)}</span></span></label>`).join("")}
+    ${p.hw ? `<div class="warnbox"><b>作業：</b>${esc(p.hw)}</div>` : ""}</div>
+    <button class="btn primary" id="lsSave">加入句庫並記錄這堂課</button>`;
+}
+function renderAI(){
+  const key = aiKey(); const sc = aiScenario(); const conf = aiConf();
+  const settings = `
+    <div class="card">
+      <div class="row between"><h2>AI 對話</h2><span class="label">${esc(aiModel())}</span></div>
+      ${!key ? `<p class="small">跟 Claude 用說的一來一往對話：它扮演情境裡的人（客戶、PM、面試官…），每一輪都會指出你剛剛那句可以怎麼說得更自然，卡住時還能看提示。</p>
+        <div class="field"><label for="aiKeyIn">Anthropic API key</label><input type="password" id="aiKeyIn" autocomplete="off" placeholder="sk-ant-..."></div>
+        <label class="row small"><input type="checkbox" id="aiRemember" checked> 記住在這台裝置（存在這個瀏覽器，不會進備份或雲端同步）</label>
+        <button class="btn primary" id="aiKeySave">開始使用</button>
+        <details><summary class="small">怎麼取得 API key？要花多少錢？</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+          <p>到 console.anthropic.com 註冊，在 API Keys 建立一把 key（按用量付費，建議在 Console 設定每月花費上限）。</p>
+          <p>key 只會從你的瀏覽器直接送到 api.anthropic.com，不會經過其他伺服器。不要在公用電腦勾選「記住」。</p>
+          <p>大約花費（估計）：Opus 5.5 練 20 來回約 US$0.3–0.5；Haiku 5.5 不到 US$0.03。想省錢就在設定改用 Haiku。</p>
+          <p>沒有 API key 也可以用「Voice 課」：複製 prompt 到 Claude App 的 voice mode 上課。</p></div></details>`
+      : `<div class="grid2">
+          <div class="field"><label for="aiTopic">情境</label><select id="aiTopic">${TOPICS.map(x => `<option value="${x.id}"${AI.topic === x.id ? " selected" : ""}>${x.zh}</option>`).join("")}<option value="free"${AI.topic === "free" ? " selected" : ""}>自由聊天</option><option value="custom"${AI.topic === "custom" ? " selected" : ""}>自訂情境…</option></select></div>
+          <div class="field"><label for="aiLevel">程度</label><select id="aiLevel">${["B1","B2","C1"].map(l => `<option${AI.level === l ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+        </div>
+        ${AI.topic === "custom" ? `<div class="field"><label for="aiCustom">用英文描述情境（誰、在哪、要談什麼）</label><input type="text" id="aiCustom" value="${esc(AI.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
+        <label class="row small"><input type="checkbox" id="aiHands" ${AI.hands ? "checked" : ""}> 免手動：AI 說完自動打開麥克風</label>
+        <label class="row small"><input type="checkbox" id="aiHide" ${AI.hide ? "checked" : ""}> 聽力模式：AI 的話先隱藏文字</label>
+        <details><summary class="small">模型與 API key</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <div class="field"><label for="aiModelSel">模型</label><select id="aiModelSel">${AI_MODELS.map(m => `<option value="${m[0]}"${aiModel() === m[0] ? " selected" : ""}>${m[1]}</option>`).join("")}</select></div>
+          <div class="row"><span class="small muted">API key：…${esc(key.slice(-4))}${conf.key ? "（已記住）" : "（只在這次開啟有效）"}</span><button class="btn small danger" id="aiKeyClear">移除 key</button></div></div></details>
+        ${!AI.started ? `<button class="btn primary" id="aiStartBtn">${AI.view.length ? "重新開始" : "開始對話"}：${esc(sc.zh)}</button>` : ""}`}
+    </div>`;
+  let chat = "";
+  if (key && (AI.started || AI.view.length)){
+    chat = `<div class="card focus">
+      <div class="row between"><span class="label">${esc(sc.zh)}</span>${AI.started ? `<button class="btn small" id="aiEndBtn" ${AI.ending || AI.busy ? "disabled" : ""}>${AI.ending ? "產生回饋中…" : "結束並產生回饋"}</button>` : ""}</div>
+      <div class="chat">${AI.view.map((v,i) => v.who === "ai"
+        ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
+            <div class="tools"><button class="btn small soft" data-say="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
+            ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
+        : `<div class="bub me"><div>${esc(v.text)}</div>${v.fix ? `<div class="fix"><s>${esc(v.fix.w)}</s><br><b>${esc(v.fix.r)}</b> <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
+        ${AI.busy ? `<div class="typing">Claude 正在回應…</div>` : ""}</div>
+      ${AI.err ? `<div class="warnbox">${esc(AI.err)}</div>` : ""}
+      ${AI.started ? answerBox("ai", "按麥克風說話，說完會自動送出；也可以打字") : ""}
+    </div>`;
+  }
+  let fb = "";
+  if (AI.parsed){
+    fb = `<div class="card"><h3>這次對話的回饋</h3>${AI.parsed.items.length ? parsedBlock(AI.parsed) : `<p class="small muted">沒有解析到回饋格式的句子，可以按「重新開始」再練一次。</p>`}</div>`;
+  }
+  $("#talkBody").innerHTML = settings + chat + fb + (key ? speakSummary() : "");
+  const ta = $("#ansText"); if (ta && AI.draft && !MIC.on) ta.value = AI.draft;
+  const ci = $("#aiCustom"); if (ci) ci.addEventListener("input", () => { AI.custom = ci.value; });
+  const cards = document.querySelectorAll("#talkBody .chat"); if (cards.length) cards[0].lastElementChild && cards[0].lastElementChild.scrollIntoView({block:"nearest"});
+}
+
+/* ================= LESSON ================= */
+const LS = {topic:"customer", custom:"", dur:25, style:"gentle", accent:"US", level:"B2", parsed:null, src:"Claude 模擬課", pasted:""};
+function topicObj(){ if (LS.topic === "custom") return {id:"custom", zh: LS.custom || "自訂主題", en: LS.custom || "[your topic]", phrases:[], questions:[]}; return TOPICS.find(t => t.id === LS.topic) || TOPICS[0]; }
+function buildPrompt(){
+  const t = topicObj(); const d = LS.dur === 15 ? [2,8,3] : [3,15,5];
+  const style = LS.style === "strict"
+    ? "When I make a mistake, stop me briefly, give the correct version, and ask me to say it again before we continue."
+    : "When I make a mistake, rephrase it naturally (recast) and keep the conversation going. Don't stop me too often.";
+  const lvl = {B1:"intermediate (B1): speak a bit slower and use common words", B2:"upper-intermediate (B2): natural speed, workplace vocabulary", C1:"advanced (C1): native speed, idioms, push me with follow-up questions"}[LS.level];
+  return `Act as my DMM-style English tutor for a ${LS.dur}-minute one-on-one lesson.
+
+About me: I'm WJ, a TCAD director in the semiconductor industry in Taiwan. I want to improve my speaking and listening.
+My level: ${lvl}.
+Your accent: ${LS.accent === "UK" ? "British" : "American"} English.
+
+Today's topic: ${t.en}
+${t.phrases.length ? "Key phrases I prepared (encourage me to use them):\n" + t.phrases.map(p => "- " + p[0]).join("\n") + "\n" : ""}
+Lesson structure:
+1. Warm-up small talk (${d[0]} min)
+2. Topic lesson with role-play (${d[1]} min). You play the other person in the scenario.
+3. Free talk (${d[2]} min)
+4. Short spoken feedback (2 min)
+
+Rules:
+- Speak at a natural pace and ask one question at a time.
+- Keep your turns short so that I talk at least 60% of the time.
+- ${style}
+- If I go silent or get stuck, give me a hint or a sentence starter.
+
+After the lesson, when I type FEEDBACK, write the feedback in exactly this format so I can import it into my study app:
+${FB_FORMAT}`;
+}
+const FB_FORMAT = `CORRECTION: <what I said> => <correct version>
+EXPRESSION: <more natural expression> | <繁體中文意思>
+HOMEWORK: <one short task>
+Give 3-6 CORRECTION lines, 5 EXPRESSION lines and 1 HOMEWORK line, with no other text.`;
+const FB_CMD = `FEEDBACK
+Please write the feedback on my English in this lesson in exactly this format:
+${FB_FORMAT}`;
+function transcriptPrompt(t){ return `Below is the transcript of my English speaking lesson (I'm WJ, the student). Analyze only MY sentences and give feedback in exactly this format so I can import it into my study app:
+${FB_FORMAT}
+
+--- TRANSCRIPT ---
+${t}`; }
+function parseFeedback(text){
+  const out = {items:[], corr:[], hw:""};
+  String(text).split(/\r?\n/).forEach(raw => {
+    let l = raw.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "").replace(/\*\*/g, "").replace(/^["“]|["”]$/g, "").trim();
+    if (!l) return; let m;
+    if ((m = l.match(/^CORRECTION\s*[:：]\s*(.+?)\s*(?:=>|→|->)\s*(.+)$/i))){ out.corr.push({w:m[1], r:m[2]}); out.items.push({en:m[2], zh:"更正：" + m[1], tag:"更正"}); }
+    else if ((m = l.match(/^EXPRESSION\s*[:：]\s*(.+?)\s*[|｜]\s*(.+)$/i))){ out.items.push({en:m[1], zh:m[2], tag:"說法"}); }
+    else if ((m = l.match(/^EXPRESSION\s*[:：]\s*(.+)$/i))){ out.items.push({en:m[1], zh:"", tag:"說法"}); }
+    else if ((m = l.match(/^HOMEWORK\s*[:：]\s*(.+)$/i))){ out.hw = m[1]; }
+    else if ((m = l.match(/^(.+?)\s*(?:=>|→|->)\s*(.+)$/))){ out.corr.push({w:m[1], r:m[2]}); out.items.push({en:m[2], zh:"更正：" + m[1], tag:"更正"}); }
+    else if ((m = l.match(/^([A-Za-z].+?)\s*[|｜]\s*(.+)$/))){ out.items.push({en:m[1], zh:m[2], tag:"說法"}); }
+  });
+  out.items.forEach(i => { i.on = true; });
+  return out;
+}
+function renderLesson(){
+  const t = topicObj(); const p = LS.parsed;
+  const lessons = S.log.lessons.slice(-10).reverse();
+  $("#v-lesson").innerHTML = `
+  <div class="card">
+    <div class="row between"><h2>Voice 模擬課</h2><span class="label">${LS.dur} MIN</span></div>
+    <div class="field"><label for="lsTopic">1. 選主題</label><select id="lsTopic">${TOPICS.map(x => `<option value="${x.id}"${LS.topic === x.id ? " selected" : ""}>${x.zh}</option>`).join("")}<option value="custom"${LS.topic === "custom" ? " selected" : ""}>自訂主題…</option></select></div>
+    ${LS.topic === "custom" ? `<div class="field"><label for="lsCustom">用英文描述主題</label><input type="text" id="lsCustom" value="${esc(LS.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
+    <div class="grid2">
+      <div class="field"><label for="lsDur">長度</label><select id="lsDur"><option value="25"${LS.dur === 25 ? " selected" : ""}>25 分鐘</option><option value="15"${LS.dur === 15 ? " selected" : ""}>15 分鐘</option></select></div>
+      <div class="field"><label for="lsLevel">程度</label><select id="lsLevel">${["B1","B2","C1"].map(l => `<option${LS.level === l ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="field"><label for="lsStyle">老師風格</label><select id="lsStyle"><option value="gentle"${LS.style === "gentle" ? " selected" : ""}>溫和（自然改正）</option><option value="strict"${LS.style === "strict" ? " selected" : ""}>嚴格（停下來重講）</option></select></div>
+      <div class="field"><label for="lsAccent">老師口音</label><select id="lsAccent"><option value="US"${LS.accent === "US" ? " selected" : ""}>美式</option><option value="UK"${LS.accent === "UK" ? " selected" : ""}>英式</option></select></div>
+    </div>
+  </div>
+  ${t.phrases.length ? `<div class="card">
+    <h3>2. 課前準備</h3>
+    <span class="label">關鍵句型</span>
+    <div class="list">${t.phrases.map(ph => `<div class="item"><button class="btn icon small soft" data-say="${esc(ph[0])}" aria-label="播放">▶</button><div><div class="en">${esc(ph[0])}</div><div class="small zh">${esc(ph[1])}</div></div><span></span></div>`).join("")}</div>
+    <span class="label">老師可能會問</span>
+    <div class="list">${t.questions.map(q => `<div class="item"><button class="btn icon small" data-say="${esc(q)}" aria-label="播放">▶</button><div class="en">${esc(q)}</div><span></span></div>`).join("")}</div>
+    <p class="small muted">先聽每個問題，用關鍵句型小聲回答一次，上課時會順很多。</p>
+    <button class="btn soft" id="lsAddPrep">把這些句型加入句庫複習</button>
+  </div>` : ""}
+  <div class="card focus">
+    <h3>${t.phrases.length ? "3" : "2"}. 開始上課</h3>
+    <p class="small muted">適合想要「長時間、完全用講的」上課：在 Claude App（手機最順）用 voice mode。想在這個頁面直接對話、每句即時糾正，請用「AI 對話」。</p>
+    <ol class="steps small"><li>按「複製 prompt」</li><li>在 Claude 開一個新對話，貼上後送出</li><li>點輸入框旁的 voice mode 開始講話上課</li><li>下課後輸入 <b>FEEDBACK</b>，把回饋貼到下面的課後收錄</li></ol>
+    <pre class="prompt" id="promptBox">${esc(buildPrompt())}</pre>
+    <button class="btn primary" id="lsCopy">複製 prompt</button>
+    <p class="small muted">voice mode 會把你的話轉成文字再回應，所以能糾正文法和用字，但沒辦法精準評分發音。</p>
+  </div>
+  <div class="card">
+    <h3>${t.phrases.length ? "4" : "3"}. 課後收錄</h3>
+    <div class="field"><label for="lsSrc">這堂課是</label><select id="lsSrc">${["Claude 模擬課","DMM 真人課"].map(s => `<option${LS.src === s ? " selected" : ""}>${s}</option>`).join("")}</select></div>
+    <div class="field"><label for="lsPaste">貼上回饋或上課筆記</label><textarea id="lsPaste" placeholder="CORRECTION: I have went there => I have been there&#10;EXPRESSION: bring you up to speed | 讓你跟上進度&#10;HOMEWORK: ...&#10;&#10;真人課筆記也可以，用「錯的 => 對的」或「英文 | 中文」一行一句。">${esc(LS.pasted)}</textarea></div>
+    <button class="btn" id="lsParse">解析</button>
+    ${p ? (p.items.length ? parsedBlock(p)
+      : `<div class="warnbox" style="display:flex;flex-direction:column;gap:8px">
+          <p><b>沒有找到回饋格式的句子。</b>你貼的看起來是上課對話，不是回饋。</p>
+          <p>方法 1：回到上課的 Claude 對話，輸入 <b>FEEDBACK</b> 送出，再把 Claude 回的那段貼過來。</p>
+          <p>方法 2：按「轉成回饋 prompt」，把複製的內容貼到 Claude 新對話，Claude 會依照這段對話內容給你格式化的回饋。</p>
+          <div class="row"><button class="btn small" id="lsCopyFb">複製 FEEDBACK 指令</button><button class="btn small primary" id="lsToFb">轉成回饋 prompt</button></div>
+        </div>`) : ""}
+  </div>
+  <div class="card">
+    <h3>上課紀錄</h3>
+    ${lessons.length ? '<div class="list">' + lessons.map(l => `<div class="item"><span class="label">${esc(l.d.slice(5))}</span><div><div class="en">${esc(l.topic)}</div><div class="small muted">${esc(l.src)} · 更正 ${(l.corr || []).length} 句 · 收錄 ${l.added || 0} 句</div>${l.hw ? `<div class="small">作業：${esc(l.hw)}</div>` : ""}${(l.corr || []).length ? `<details><summary class="small">看更正</summary>${l.corr.map(c => `<div class="small" style="padding:4px 0"><span style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</span><br>${esc(c.r)}</div>`).join("")}</details>` : ""}</div><span></span></div>`).join("") + '</div>'
+      : '<p class="small muted">還沒有紀錄。完成第一堂課並收錄回饋後，會出現在這裡。</p>'}
+  </div>`;
+  const ci = $("#lsCustom"); if (ci) ci.addEventListener("input", () => { LS.custom = ci.value; $("#promptBox").textContent = buildPrompt(); });
+  const pa = $("#lsPaste"); pa.addEventListener("input", () => { LS.pasted = pa.value; });
+}
+/* data-* sections of the talk page */
+document.addEventListener("change", e => {
+  const id = e.target.id; const c = aiConf();
+  if (id === "aiTopic"){ AI.topic = e.target.value; renderAI(); }
+  if (id === "aiLevel"){ AI.level = e.target.value; }
+  if (id === "aiHands"){ AI.hands = e.target.checked; }
+  if (id === "aiHide"){ AI.hide = e.target.checked; AI.view.forEach(v => { if (v.who === "ai") v.show = !AI.hide; }); renderAI(); }
+  if (id === "aiModelSel"){ c.model = e.target.value; aiSaveConf(c); renderAI(); }
+  if (id === "rpHide"){ RP.hideP = e.target.checked; RP.showP = false; renderRP(); }
+});
+/* Enter = check in dictation; 1-4 = rate; Space = replay (when not typing) */
+document.addEventListener("keydown", e => {
+  const tag = (e.target.tagName || "").toLowerCase(); const typing = tag === "textarea" || tag === "input" || tag === "select";
+  if (e.target.id === "dictInput" && e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); const b = $("#dictCheck"); if (b) b.click(); return; }
+  if (e.target.id === "ansText" && e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); const b = document.querySelector("[data-submit]"); if (b) b.click(); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const v = currentView();
+  if ((v === "practice" || v === "vocab") && /^[1-4]$/.test(e.key)){ const b = document.querySelector(`#v-${v} [data-rate="${+e.key - 1}"]`); if (b){ e.preventDefault(); b.click(); } }
+  if (v === "practice" && e.key === " "){ const b = document.querySelector("#v-practice [data-say]"); if (b){ e.preventDefault(); b.click(); } }
+});
+document.addEventListener("change", e => {
+  const id = e.target.id;
+  if (id === "lsTopic"){ LS.topic = e.target.value; renderLesson(); }
+  if (id === "lsDur"){ LS.dur = parseInt(e.target.value,10); renderLesson(); }
+  if (id === "lsLevel"){ LS.level = e.target.value; renderLesson(); }
+  if (id === "lsStyle"){ LS.style = e.target.value; renderLesson(); }
+  if (id === "lsAccent"){ LS.accent = e.target.value; renderLesson(); }
+  if (id === "lsSrc"){ LS.src = e.target.value; }
+  if (id === "shHide"){ PR.hide = e.target.checked; PR.reveal = false; renderPractice(); }
+  if (e.target.dataset && e.target.dataset.pk !== undefined && LS.parsed){ LS.parsed.items[+e.target.dataset.pk].on = e.target.checked; }
+});
+
+/* ================= CLICKS ================= */
+document.addEventListener("click", e => {
+  const b = e.target.closest("button, [data-go], #shText, [data-act]");
+  if (!b) return;
+  const d = b.dataset || {};
+  if (d.say !== undefined){ play(d.say, d.rateSp ? parseFloat(d.rateSp) : null); return; }
+  if (d.go){ if (d.mode){ PR.mode = d.mode; PR.src = "today"; startPractice(); } if (d.go === "vocab"){ VC.src = "today"; startVocab(); } if (d.tm) TK.mode = d.tm; go(d.go); return; }
+  /* ---- speaking ---- */
+  if (d.mic){ if (MIC.on && MIC.ctx === d.mic) micStop(false); else { clearInterval(QR.cdT); const el = $("#qrCd"); if (el) el.textContent = ""; micStart(d.mic, onMicDone(d.mic)); } return; }
+  if (d.submit){ const ta = $("#ansText"); const val = ta ? ta.value.trim() : ""; if (!val){ toast("先說或打出你的回答"); return; } micStop(true); submitAnswer(d.submit, val, 0); return; }
+  if (d.tmode){ TK.mode = d.tmode; stopSpeech(); micStop(true); clearInterval(QR.cdT); renderTalk(); window.scrollTo(0,0); return; }
+  if (d.qcat){ QR.cat = d.qcat; stopSpeech(); micStop(true); qrStart(); renderQR(); return; }
+  if (d.rps){ stopSpeech(); micStop(true); rpReset(d.rps); renderRP(); return; }
+  if (d.act){
+    if (d.act === "qrShowQ"){ QR.showQ = true; renderQR(); }
+    if (d.act === "rpShowP"){ RP.showP = true; renderRP(); }
+    if (d.act === "aiShow"){ const v = AI.view[+d.i]; if (v){ v.show = true; renderAI(); } }
+    if (d.act === "aiHint"){ const v = AI.view[+d.i]; if (v){ v.showHint = !v.showHint; renderAI(); } }
+    return;
+  }
+  if (d.pmode){ PR.mode = d.pmode; PR.checked = false; PR.result = null; stopSpeech(); renderPractice(); return; }
+  if (d.psrc){ PR.src = d.psrc; startPractice(); renderPractice(); return; }
+  if (d.vsrc){ VC.src = d.vsrc; startVocab(); renderVocab(); return; }
+  if (d.bk){ BK.filter = d.bk; BK.armed = null; renderBank(); return; }
+  if (d.addkind){ BK.addKind = d.addkind; renderBank(); const det = document.querySelector("#v-bank details"); if (det) det.open = true; return; }
+  if (d.rate !== undefined){
+    const v = currentView();
+    if (v === "practice"){ const it = PR.queue[PR.idx]; if (it){ rateItem(it, +d.rate); if (+d.rate === 0) PR.queue.push(it), PR.total++; nextPractice(); } }
+    else if (v === "vocab"){ const it = VC.queue[VC.idx]; if (it){ rateItem(it, +d.rate); if (+d.rate === 0){ VC.queue.push(it); VC.total++; } VC.idx++; VC.flipped = false; renderVocab(); } }
+    return;
+  }
+  if (d.del){
+    if (BK.armed !== d.del){ BK.armed = d.del; renderBank(); return; }
+    S.custom.items = S.custom.items.filter(i => i.id !== d.del); delete S.state.srs[d.del]; BK.armed = null;
+    persist("custom","state"); renderBank(); toast("已刪除"); return;
+  }
+  switch (b.id){
+    case "shText": if (PR.hide){ PR.reveal = true; renderPractice(); } break;
+    case "dictCheck": { const it = PR.queue[PR.idx]; const val = ($("#dictInput").value || "").trim(); if (!val){ toast("先打出你聽到的內容"); return; } PR.typed = val; PR.result = align(it.en, val); PR.checked = true; renderPractice(); break; }
+    case "dictGiveUp": { const it = PR.queue[PR.idx]; PR.typed = ($("#dictInput").value || ""); PR.result = align(it.en, PR.typed); PR.checked = true; renderPractice(); break; }
+    case "prRestart": startPractice(); if (!PR.queue.length && PR.src === "today"){ PR.src = "t"; startPractice(); } renderPractice(); break;
+    case "vcRestart": if (VC.src === "today") VC.src = "all"; startVocab(); renderVocab(); break;
+    case "vcFlip": VC.flipped = true; renderVocab(); break;
+    case "shLoop": { const it = PR.queue[PR.idx]; if (it) shadowLoop(it.en, 3); break; }
+    case "shStop": stopSpeech(); break;
+    case "testVoice": play("Hi WJ, this is your English practice voice. How does it sound?"); break;
+    case "exportBtn": { const box = $("#backupBox"); box.value = JSON.stringify({app:"wj-english-lab", v:1, at:new Date().toISOString(), data:S}); copyText(box.value, box); break; }
+    case "importBtn": {
+      const raw = ($("#backupBox").value || "").trim();
+      let j; try { j = JSON.parse(raw); } catch(err){ toast("備份內容不是有效的格式"); importArmed = false; renderHome(); return; }
+      const data = j && j.data ? j.data : j;
+      if (!data || !data.state){ toast("找不到備份資料"); return; }
+      if (!importArmed){ importArmed = true; const btn = $("#importBtn"); btn.textContent = "再按一次確認覆蓋"; return; }
+      importArmed = false; merge(data); persist("state","custom","log"); renderHome(); toast("已還原備份"); break;
+    }
+    case "addBtn": {
+      const en = $("#addEn").value.trim(), zh = $("#addZh").value.trim(); const ex = $("#addEx") ? $("#addEx").value.trim() : "";
+      if (!en){ toast("請先輸入英文"); return; }
+      const n = addItems([{en, zh, ex, kind: BK.addKind || "phrase"}], $("#addSrc").value);
+      toast(n ? "已加入句庫，會排進今日複習" : "這句已經在句庫裡了"); BK.filter = "my"; renderBank(); break;
+    }
+    case "bulkBtn": {
+      const lines = ($("#bulkBox").value || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const arr = lines.map(l => { const m = l.match(/^(.+?)\s*[|｜\t]\s*(.*)$/); return m ? {en:m[1], zh:m[2]} : {en:l, zh:""}; }).filter(a => /[A-Za-z]/.test(a.en));
+      if (!arr.length){ toast("沒有找到英文句子"); return; }
+      const n = addItems(arr, $("#addSrc").value); toast(`已加入 ${n} 句${arr.length - n ? `（${arr.length - n} 句重複略過）` : ""}`); BK.filter = "my"; renderBank(); break;
+    }
+    case "lsCopy": copyText(buildPrompt(), $("#promptBox")); break;
+    case "lsAddPrep": { const t = topicObj(); const n = addItems(t.phrases.map(p => ({en:p[0], zh:p[1]})).concat(t.questions.map(q => ({en:q, zh:"老師可能會問"}))), "課前準備"); toast(n ? `已加入 ${n} 句` : "這些句子已經在句庫裡了"); break; }
+    case "lsCopyFb": copyText(FB_CMD, null); break;
+    case "lsToFb": { const t = ($("#lsPaste").value || "").trim(); if (!t){ toast("先貼上上課對話"); return; } copyText(transcriptPrompt(t), null); break; }
+    case "lsParse": { LS.pasted = $("#lsPaste").value; LS.parsed = parseFeedback(LS.pasted); LS.saveTopic = ""; if (LS.src === "Claude AI 對話") LS.src = "Claude 模擬課"; renderLesson(); break; }
+    case "lsSave": {
+      const p = LS.parsed; if (!p) return;
+      const chosen = p.items.filter(i => i.on);
+      const n = addItems(chosen.map(i => ({en:i.en, zh:i.zh})), LS.src);
+      const t = topicObj();
+      S.log.lessons.push({id: uid(), d: today(), topic: LS.saveTopic || t.zh, src: LS.src, corr: p.corr.slice(0,20), hw: p.hw, added: n});
+      if (S.log.lessons.length > 200) S.log.lessons = S.log.lessons.slice(-200);
+      bumpStreak(); persist("log","state");
+      LS.parsed = null; LS.pasted = ""; LS.saveTopic = ""; AI.parsed = null; AI.view = []; renderTalk(); toast(`已收錄 ${n} 句，並記錄這堂課`); break;
+    }
+    /* quick response */
+    case "qrAsk": QR.showQ = QR.showQ || false; qrAsk(); break;
+    case "qrHint": QR.showHint = true; renderQR(); break;
+    case "qrRetry": { stopSpeech(); const keepQ = true; qrReset(); QR.showQ = keepQ; renderQR(); break; }
+    case "qrNext": stopSpeech(); if (QR.idx + 1 >= QR.order.length){ qrStart(); toast("這一輪題目都答完了，重新洗牌"); } else { QR.idx++; qrReset(); } renderQR(); qrAsk(); break;
+    case "qrShadow": { const q = qrCur(); if (q) shadowLoop(q.a, 2); break; }
+    case "qrSave": { const q = qrCur(); const n = addItems([{en:q.a, zh:"回答：" + q.q}], "快問快答"); toast(n ? "已加入句庫" : "已經在句庫裡了"); break; }
+    case "qrSaveAi": { const q = qrCur(); if (QR.res && QR.res.ai){ const n = addItems([{en:QR.res.ai.better, zh:"我的回答（AI 修改）：" + q.q}], "Claude AI 對話"); toast(n ? "已加入句庫" : "已經在句庫裡了"); } break; }
+    case "qrAiFix": qrAiFix(); break;
+    /* role-play */
+    case "rpPlay": { const t = rpScript().turns[RP.turn]; if (t) play(t[0]); break; }
+    case "rpKw": RP.showKw = true; renderRP(); break;
+    case "rpRetry": RP.res = null; RP.played = RP.turn; renderRP(); break;
+    case "rpNext": { const s = rpScript(); stopSpeech(); if (RP.turn + 1 >= s.turns.length) RP.done = true; else { RP.turn++; RP.res = null; RP.showP = false; RP.showKw = false; } renderRP(); break; }
+    case "rpAgain": rpReset(); renderRP(); break;
+    case "rpSave": { const t = rpScript().turns[RP.turn]; const n = addItems([{en:t[2], zh:t[1]}], "情境對練"); toast(n ? "已加入句庫" : "已經在句庫裡了"); break; }
+    /* AI conversation */
+    case "aiKeySave": { const k = ($("#aiKeyIn").value || "").trim(); if (!/^sk-ant-/.test(k)){ toast("API key 應該以 sk-ant- 開頭"); return; }
+      const c = aiConf(); if ($("#aiRemember").checked){ c.key = k; aiSaveConf(c); AI_KEY_SESSION = ""; } else { delete c.key; aiSaveConf(c); AI_KEY_SESSION = k; }
+      renderAI(); toast("已設定，選好情境就可以開始"); break; }
+    case "aiKeyClear": { const c = aiConf(); delete c.key; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; renderAI(); toast("已從這台裝置移除 API key"); break; }
+    case "aiStartBtn": aiStart(); break;
+    case "aiEndBtn": aiEnd(); break;
+  }
+});
+
+/* ================= BOOT ================= */
+loadLocal();
+show();
+function bootCloud(tries){ if (window.claude && typeof window.claude.use === "function") initCloud(); else if (tries > 0) setTimeout(() => bootCloud(tries-1), 500); else setSync("local"); }
+bootCloud(6);
+</script>
+</body>
+</html>
