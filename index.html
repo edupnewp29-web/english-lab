@@ -778,13 +778,20 @@ const SILENCE_MS = {ai:2500, rp:2500, read:1800, qr:3500};
 function autoSend(){ return S.state.settings.autoSend !== false; }
 function micText(){ return (MIC.base + " " + MIC.fin + " " + MIC.tmp).replace(/\s+/g," ").trim(); }
 function micPaint(){
-  const ta = document.getElementById("ansText"); if (ta && MIC.on) ta.value = micText();
+  const ta = document.getElementById("ansText"); if (ta && MIC.on && MIC.mode !== "rec") ta.value = micText();
+  if (MIC.mode === "rec"){
+    document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === "ai"; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
+    const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "錄音中…說完停頓一下就會送給 Gemini 聽" : "錄音中…說完按「說完了」") : "錄音中…請直接開口") : "";
+    return;
+  }
   document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === MIC.ctx; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
   const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "聆聽中…說完停頓一下就會自動送出" : "聆聽中…說完按「說完了」") : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
 }
 function micStart(ctx, onDone){
+  if (ctx === "ai" && earOn()){ recStart(); return true; }
   if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
   if (MIC.on) micStop(true);
+  MIC.mode = "stt";
   stopSpeech();
   /* keep anything already typed in the box: speech is appended after it */
   const ta = document.getElementById("ansText");
@@ -823,11 +830,74 @@ function micStart(ctx, onDone){
 /* silent=true: abort without calling onDone (used when navigating or when TTS starts) */
 function micStop(silent){
   clearTimeout(MIC.silT);
+  if (MIC.mode === "rec"){ const was = MIC.on; MIC.on = false; MIC.userStop = true; MIC.mode = ""; recFinish(was && !silent); micPaint(); return; }
   if (!MIC.rec){ MIC.on = false; return; }
   MIC.userStop = true; if (silent){ MIC.onDone = null; }
   MIC.on = false;
   try { silent ? MIC.rec.abort() : MIC.rec.stop(); } catch(e){}
   micPaint();
+}
+/* ---------- Gemini ear: record the answer and let Gemini transcribe it (much better with accents and technical terms) ---------- */
+const REC = {stream:null, mr:null, chunks:[], ac:null, iv:0, relT:0, keep:false, t:0};
+const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && (window.AudioContext || window.webkitAudioContext));
+function earOn(){ return canRec && aiProv() === "gemini" && !!aiKey() && S.state.settings.ear !== false; }
+async function recStart(){
+  if (MIC.on) micStop(true);
+  stopSpeech(); clearTimeout(REC.relT);
+  Object.assign(MIC, {ctx:"ai", mode:"rec", base:"", fin:"", tmp:"", t0:0, t1:0, onDone:null, userStop:false, on:true}); micPaint();
+  try { if (!REC.stream || !REC.stream.active) REC.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); }
+  catch(e){ MIC.on = false; MIC.mode = ""; micPaint(); toast(e && e.name === "NotFoundError" ? "找不到麥克風，請改用打字" : "麥克風權限被拒絕。請在網址列左邊的權限設定允許麥克風"); return false; }
+  if (!MIC.on || MIC.mode !== "rec") return false;   /* stopped while waiting for permission */
+  const mime = ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+  const mr = new MediaRecorder(REC.stream, mime ? {mimeType:mime} : undefined);
+  REC.mr = mr; REC.chunks = []; REC.keep = false; REC.t = Date.now();
+  mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  mr.onstop = () => {
+    const dur = Date.now() - REC.t; REC.mr = null;
+    REC.relT = setTimeout(recRelease, 60000);   /* keep the mic stream a minute so the next turn starts instantly */
+    if (!REC.keep) return;
+    if (dur < 700 || !REC.chunks.length){ toast("沒有錄到聲音，再說一次，或直接打字"); return; }
+    aiSendAudio(new Blob(REC.chunks, {type: mr.mimeType || mime || "audio/webm"}), MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : dur);
+  };
+  mr.start(250);
+  /* simple voice-activity detection for auto-send */
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; REC.ac = new AC(); if (REC.ac.state === "suspended") REC.ac.resume();
+    const an = REC.ac.createAnalyser(); an.fftSize = 1024; REC.ac.createMediaStreamSource(REC.stream).connect(an);
+    const buf = new Float32Array(an.fftSize); let floor = 0.005; const t0 = Date.now();
+    REC.iv = setInterval(() => {
+      if (!MIC.on || MIC.mode !== "rec"){ clearInterval(REC.iv); return; }
+      an.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const rms = Math.sqrt(s / buf.length), now = Date.now();
+      if (now - t0 < 300){ floor = Math.min(0.03, Math.max(floor, rms)); return; }
+      if (rms > Math.max(0.012, floor * 2.5)){ if (!MIC.t0){ MIC.t0 = now; micPaint(); } MIC.t1 = now; }
+      if (MIC.t0 && autoSend() && now - MIC.t1 > SILENCE_MS.ai) micStop(false);
+      else if (now - t0 > 90000) micStop(false);
+    }, 100);
+  } catch(e){ /* no level meter: the user presses 「說完了」 */ }
+  return true;
+}
+function recFinish(keep){
+  clearInterval(REC.iv); try { REC.ac && REC.ac.close(); } catch(e){} REC.ac = null;
+  REC.keep = keep; if (REC.mr && REC.mr.state !== "inactive") REC.mr.stop(); else if (!REC.mr) REC.relT = setTimeout(recRelease, 60000);
+}
+function recRelease(){ if (MIC.on && MIC.mode === "rec") return; if (REC.stream){ REC.stream.getTracks().forEach(t => t.stop()); REC.stream = null; } }
+/* WAV, 16 kHz mono: a format Gemini accepts from every browser's recorder */
+async function toWav16k(blob){
+  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
+  const ab = await blob.arrayBuffer();
+  const audio = await new Promise((res, rej) => { const p = ac.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
+  try { ac.close(); } catch(e){}
+  const rate = 16000, len = Math.max(1, Math.ceil(audio.duration * rate));
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext; const off = new OAC(1, len, rate);
+  const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start(0);
+  const d = (await off.startRendering()).getChannelData(0);
+  const v = new DataView(new ArrayBuffer(44 + d.length * 2)); const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + d.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, d.length * 2, true);
+  for (let i = 0; i < d.length; i++){ const x = Math.max(-1, Math.min(1, d[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  const bytes = new Uint8Array(v.buffer); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 const FILLERS = ["um","uh","er","erm","ah","hmm","mm"];
 /* fluency numbers for one spoken answer */
@@ -850,7 +920,7 @@ function statsTips(st){
 }
 function answerBox(ctx, placeholder){
   return `<div class="ans">
-    <div class="row"><button class="btn mic" data-mic="${ctx}">🎤 開始說</button><span class="small muted" id="micStat">${hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）"}</span></div>
+    <div class="row"><button class="btn mic" data-mic="${ctx}">🎤 開始說</button><span class="small muted" id="micStat">${hasSTT || (ctx === "ai" && earOn()) ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）"}</span></div>
     <textarea id="ansText" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder || "說的內容會出現在這裡；也可以直接打字")}"></textarea>
     <button class="btn" data-submit="${ctx}">送出回答</button>
   </div>`;
@@ -1392,8 +1462,9 @@ async function callGemini(system, messages, maxTokens, model){
   model = model || aiModel();
   /* Gemini wants alternating user/model turns: merge neighbours with the same role */
   const contents = [];
-  messages.forEach(m => { const role = m.role === "assistant" ? "model" : "user"; const text = msgText(m.content);
-    const last = contents[contents.length - 1]; if (last && last.role === role) last.parts[0].text += "\n" + text; else contents.push({role, parts:[{text}]}); });
+  messages.forEach(m => { const role = m.role === "assistant" ? "model" : "user"; const parts = [{text: msgText(m.content)}];
+    if (m.audio) parts.push({inlineData:{mimeType:m.audio.mime, data:m.audio.data}});
+    const last = contents[contents.length - 1]; if (last && last.role === role) last.parts.push(...parts); else contents.push({role, parts}); });
   /* thinking tokens count toward the output limit, so leave room for them */
   const body = {systemInstruction:{parts:[{text:system}]}, contents, generationConfig:{maxOutputTokens:(maxTokens || 4000) + 4000}};
   let res;
@@ -1427,7 +1498,7 @@ async function callClaude(system, messages, maxTokens){
   if (aiProv() === "gemini") return callGemini(system, messages, maxTokens);
   const key = aiKey(); if (!key) throw new Error("NOKEY");
   const model = aiModel();
-  const body = {model, max_tokens: maxTokens || 4000, system, messages, output_config:{effort:"low"}};
+  const body = {model, max_tokens: maxTokens || 4000, system, messages: messages.map(m => ({role:m.role, content:m.content})), output_config:{effort:"low"}};
   const headers = {"content-type":"application/json", "x-api-key":key, "anthropic-version":"2026-10-21", "anthropic-dangerous-direct-browser-access":"true"};
   /* server-side fallback if a safety classifier declines (not offered for Haiku) */
   if (model !== "claude-haiku-5-5"){ body.fallbacks = "default"; headers["anthropic-beta"] = "server-side-fallback-2026-07-01"; }
@@ -1460,25 +1531,28 @@ How to talk:
 - Your reply is read aloud by text-to-speech. Keep it to 1-3 short sentences (under 45 words). No lists, no markdown, no emojis, no stage directions.
 - Ask one thing at a time and usually end with a question or prompt that makes WJ speak.
 - Make it gradually more challenging: ask follow-up questions, ask for numbers, reasons or examples, and push back politely, like a real person in this role would.
-- WJ's messages come from speech recognition. Ignore punctuation, capitalization and obvious recognition errors (homophones, oddly spelled technical terms) and never correct those.
 
-Answer in exactly this format, three lines, nothing else:
-FIX: <WJ's last sentence> => <a corrected, more natural version>
+WJ speaks his turns. Each one arrives either as an audio recording or as text from the browser's speech recognition, which often mishears a Taiwanese accent and technical terms (it may turn "No, it's a secret" into "Now its secrets", or "part of" into "the parts of"). Words he may use: TCAD, implant dose, doping profile, mesh, calibration, SIMS, threshold voltage, leakage, foundry, tape-out, PDK, process window, wafer, device simulation.
+
+Answer in exactly this format, four lines, nothing else:
+HEARD: <what WJ actually said in his last turn. From audio: transcribe it faithfully, keeping his own grammar and word choices (do not fix them here), and spell technical terms correctly. From recognized text: when it is garbled, reconstruct the words he most likely said, still keeping his grammar.>
+FIX: <the HEARD sentence> => <a corrected, more natural version>
 REPLY: <what you say next, in character>
 HINT: <one natural sentence WJ could say next>
-Write "FIX: none" when WJ's last message has no real grammar or word-choice problem, and always for your first turn.`;
+FIX is only for real grammar or word-choice problems in what WJ said, never for recognition errors, punctuation or capitalization. Write "FIX: none" when there is no real problem. For your first turn write "HEARD: none" and "FIX: none".`;
 }
 function parseAI(text){
-  const o = {fix:null, reply:"", hint:""}; let cur = null;
+  const o = {heard:"", fix:null, reply:"", hint:""}; let cur = null;
   String(text).split(/\r?\n/).forEach(line => {
     const s = line.trim().replace(/\*\*/g, ""); let m;
+    if ((m = s.match(/^HEARD\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim().replace(/^["“]|["”]$/g, ""); if (v && !/^none\.?$/i.test(v)) o.heard = v; return; }
     if ((m = s.match(/^FIX\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim(); const mm = v.match(/^(.+?)\s*(?:=>|→|->)\s*(.+)$/);
       if (mm && !/^none\b/i.test(v)) o.fix = {w: mm[1].replace(/^["“]|["”]$/g, ""), r: mm[2].replace(/^["“]|["”]$/g, "")}; }
     else if ((m = s.match(/^REPLY\s*[:：]\s*(.*)$/i))){ o.reply = m[1]; cur = "reply"; }
     else if ((m = s.match(/^HINT\s*[:：]\s*(.*)$/i))){ o.hint = m[1]; cur = "hint"; }
     else if (s && cur){ o[cur] += " " + s; }
   });
-  if (!o.reply) o.reply = String(text).replace(/^\s*(FIX|HINT)\s*[:：].*$/gim, "").trim();
+  if (!o.reply) o.reply = String(text).replace(/^\s*(HEARD|FIX|HINT)\s*[:：].*$/gim, "").trim();
   return o;
 }
 async function aiTurn(){
@@ -1487,7 +1561,16 @@ async function aiTurn(){
     const out = await callClaude(aiSystem(), AI.msgs, 4000);
     AI.msgs.push({role:"assistant", content: out.content.length ? out.content : out.text});
     const p = parseAI(out.text);
-    const prev = AI.view[AI.view.length - 1]; if (prev && prev.who === "me") addScore("speak", "AI 對話", p.fix ? 60 : 100);
+    const prev = AI.view[AI.view.length - 1];
+    if (prev && prev.who === "me"){
+      /* show what the AI understood; keep the raw browser transcript only if it differs */
+      const um = AI.msgs[AI.msgs.length - 2];
+      if (prev.pending){ prev.pending = false; prev.text = p.heard || "（聽不清楚，沒有辨識出文字）";
+        if (um && um.audio){ delete um.audio; um.content = p.heard || "(inaudible)"; }
+        const st = speechStats(prev.text, prev.ms || 0); logSpeak(prev.ms ? {k:"ai", w:st.words, wpm:st.wpm, f:st.fill} : {k:"ai", w:st.words}); }
+      else if (p.heard && normText(p.heard) !== normText(prev.text)){ prev.raw = prev.text; prev.text = p.heard; if (um && um.role === "user") um.content = p.heard; }
+      addScore("speak", "AI 對話", p.fix ? 60 : 100);
+    }
     if (p.fix){ for (let i = AI.view.length - 1; i >= 0; i--) if (AI.view[i].who === "me"){ AI.view[i].fix = p.fix; break; } }
     AI.view.push({who:"ai", text:p.reply, hint:p.hint, showHint:false, show:!AI.hide});
     AI.busy = false; renderAI();
@@ -1496,7 +1579,7 @@ async function aiTurn(){
   } catch(e){
     AI.busy = false;
     const last = AI.msgs[AI.msgs.length - 1];
-    if (last && last.role === "user"){ AI.msgs.pop(); const v = AI.view[AI.view.length - 1]; if (v && v.who === "me"){ AI.view.pop(); AI.draft = v.text; } }
+    if (last && last.role === "user"){ AI.msgs.pop(); const v = AI.view[AI.view.length - 1]; if (v && v.who === "me"){ AI.view.pop(); if (!v.pending) AI.draft = v.text; } }
     AI.err = e.message === "NOKEY" ? "請先設定 API key" : e.message; renderAI();
   }
 }
@@ -1504,6 +1587,16 @@ function aiStart(){
   if (auto() && !AI.levelSet) AI.level = cefr("speak");
   if (!aiKey()){ toast("請先輸入 API key"); return; }
   Object.assign(AI, {msgs:[{role:"user", content:"(We are starting now. Open the conversation in character with your first line.)"}], view:[], started:true, parsed:null, err:"", draft:""});
+  aiTurn();
+}
+/* spoken turn as a recording: Gemini transcribes it (HEARD line) and answers in the same call */
+async function aiSendAudio(blob, ms){
+  if (!AI.started || AI.busy) return;
+  AI.draft = ""; AI.view.push({who:"me", text:"（正在聽你說的話…）", pending:true, ms, fix:null}); AI.busy = true; AI.err = ""; renderAI();
+  let data;
+  try { data = await toWav16k(blob); }
+  catch(e){ AI.view.pop(); AI.busy = false; AI.err = "錄音轉檔失敗，這次請改用打字，或到下方把「Gemini 聽錄音」關掉"; renderAI(); return; }
+  AI.msgs.push({role:"user", content:"(WJ's spoken reply is in the attached audio.)", audio:{mime:"audio/wav", data}});
   aiTurn();
 }
 function aiSend(text){ if (!AI.started || AI.busy) return; AI.draft = ""; AI.view.push({who:"me", text, fix:null}); AI.msgs.push({role:"user", content:text}); aiTurn(); }
@@ -1541,6 +1634,7 @@ function renderAI(){
         </div>
         ${AI.topic === "custom" ? `<div class="field"><label for="aiCustom">用英文描述情境（誰、在哪、要談什麼）</label><input type="text" id="aiCustom" value="${esc(AI.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHands" ${AI.hands ? "checked" : ""}> 免手動：AI 說完自動打開麥克風</label>
+        ${aiProv() === "gemini" && canRec ? `<label class="row small"><input type="checkbox" id="aiEar" ${S.state.settings.ear !== false ? "checked" : ""}> 讓 Gemini 直接聽錄音（比瀏覽器辨識準，特別是口音和專業字；說完才會顯示文字）</label>` : ""}
         <label class="row small"><input type="checkbox" id="aiHide" ${AI.hide ? "checked" : ""}> 聽力模式：AI 的話先隱藏文字</label>
         ${!AI.started ? `<button class="btn primary" id="aiStartBtn">${AI.view.length ? "重新開始" : "開始對話"}：${esc(sc.zh)}</button>` : ""}`}
     </div>`;
@@ -1552,8 +1646,8 @@ function renderAI(){
         ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
             <div class="tools"><button class="btn small soft" data-say="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
             ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
-        : `<div class="bub me"><div>${esc(v.text)}</div>${v.fix ? `<div class="fix"><s>${esc(v.fix.w)}</s><br><b>${esc(v.fix.r)}</b> <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
-        ${AI.busy ? `<div class="typing">Claude 正在回應…</div>` : ""}</div>
+        : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><s>${esc(v.fix.w)}</s><br><b>${esc(v.fix.r)}</b> <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
+        ${AI.busy ? `<div class="typing">${aiProvName()} 正在${AI.view.length && AI.view[AI.view.length - 1].pending ? "聽你說的話並" : ""}回應…</div>` : ""}</div>
       ${AI.err ? `<div class="warnbox">${esc(AI.err)}</div>` : ""}
       ${AI.started ? answerBox("ai", "按麥克風說話，說完會自動送出；也可以打字") : ""}
     </div>`;
@@ -1919,6 +2013,7 @@ document.addEventListener("change", e => {
   if (id === "aiTopic"){ AI.topic = e.target.value; renderAI(); }
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
+  if (id === "aiEar"){ micStop(true); S.state.settings.ear = e.target.checked; persist("state"); toast(e.target.checked ? "改由 Gemini 聽你的錄音" : "改用瀏覽器即時辨識"); }
   if (id === "aiHide"){ AI.hide = e.target.checked; AI.view.forEach(v => { if (v.who === "ai") v.show = !AI.hide; }); renderAI(); }
   if (id === "aiModelSel"){ if (aiProv() === "gemini") c.gmodel = e.target.value; else c.model = e.target.value; aiSaveConf(c); toast("已改用 " + e.target.value); }
   if (id === "aiProvSel"){ c.provider = e.target.value; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; renderSettings(); toast("已改用 " + aiProvName()); }
@@ -1991,6 +2086,7 @@ document.addEventListener("click", e => {
   if (d.bmode){ BK.mode = d.bmode; renderBankPage(); return; }
   /* ---- speaking ---- */
   if (d.mic){ if (MIC.on && MIC.ctx === d.mic) micStop(false); else { clearInterval(QR.cdT); const el = $("#qrCd"); if (el) el.textContent = ""; micStart(d.mic, onMicDone(d.mic)); } return; }
+  if (d.submit && MIC.on && MIC.mode === "rec" && !($("#ansText") && $("#ansText").value.trim())){ micStop(false); return; }
   if (d.submit){ const ta = $("#ansText"); const val = ((ta ? ta.value : "") || (MIC.on ? micText() : "")).trim();
     if (!val){ toast(MIC.on ? "還沒聽到你說話。請靠近麥克風再說一次，或直接在框裡打字" : "框裡還沒有內容。按 🎤 開始說，或直接在框裡打字"); return; }
     /* if the mic produced this answer, keep its timing for the WPM numbers */
