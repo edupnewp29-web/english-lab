@@ -1300,7 +1300,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.3", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.4", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1819,7 +1819,8 @@ function aiModels(){ return aiProv() === "gemini" ? GEMINI_MODELS : CLAUDE_MODEL
 function msgText(c){ return typeof c === "string" ? c : (c || []).filter(b => b.type === "text").map(b => b.text).join("\n"); }
 /* deep thinking makes answers slower; for conversation it is off unless the user turns it on */
 function gThink(){ return S.state.settings.gthink === true; }
-const NO_THINK_CFG = new Set();   /* models that rejected thinkingConfig */
+/* models that rejected thinkingConfig (remembered on this device so later turns don't pay for a failed try) */
+const NO_THINK_CFG = new Set((() => { try { return JSON.parse(localStorage.getItem("wj-english-lab-nothink") || "[]"); } catch(e){ return []; } })());
 /* one request; streams when onText is given (Server-Sent Events) so the caller can act on partial text */
 async function gemReq(model, body, key, onText){
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + (onText ? ":streamGenerateContent?alt=sse" : ":generateContent");
@@ -1874,14 +1875,16 @@ async function callGemini(system, messages, maxTokens, opts){
     }
     const st = r.st, m = r.m;
     if ((st === 400 && /api key/i.test(m)) || st === 401 || (st === 403 && /key|permission|denied/i.test(m))) throw new Error("Gemini API key 無效，請到設定重新輸入（" + m + "）");
-    /* this model can't switch thinking off: retry it without the setting */
-    if (st === 400 && /think/i.test(m) && gc.thinkingConfig){ NO_THINK_CFG.add(model); i--; continue; }
+    /* any 400 while sending the thinking setting: newer models reject it with a vague "invalid argument",
+       so retry this model without it (Flash-Lite barely thinks by default anyway) */
+    if (st === 400 && gc.thinkingConfig){ NO_THINK_CFG.add(model); try { localStorage.setItem("wj-english-lab-nothink", JSON.stringify([...NO_THINK_CFG])); } catch(e){} i--; continue; }
     /* compressed recording not accepted: convert to WAV once and remember for this device */
     if (st === 400 && messages.some(x => x.audio && x.audio.wav)){
       for (const x of messages) if (x.audio && x.audio.wav){ try { x.audio = {mime:"audio/wav", data: await x.audio.wav()}; } catch(e){} }
       try { localStorage.setItem("wj-english-lab-wavonly", "1"); } catch(e){}
       contents = build(); i--; continue;
     }
+    if (st === 400){ last = {st, m}; continue; }   /* this model refuses the request: try the next one */
     if (st === 404 || st === 429 || st >= 500){ last = {st, m, info:r.info};
       if (st === 429) gCount(null, {what:"對話", kind: r.info && r.info.perDay ? "每日上限" : "每分鐘上限"}); else if (st >= 500) gCount(null, {what:"對話", kind:"Google 忙碌"});
       if (st >= 500) await new Promise(res => setTimeout(res, 700)); continue; }
@@ -1889,6 +1892,7 @@ async function callGemini(system, messages, maxTokens, opts){
   }
   if (last && last.st === 429) throw new Error(last.info && last.info.perDay ? "今天的 Gemini 免費對話額度用完了（每日上限），台灣時間 " + whenAt(nextPtMidnight()) + " 重置。"
     : "Gemini 每分鐘上限，約 " + Math.round(Math.max(10, (last.info && last.info.retry) || 40)) + " 秒後再試。");
+  if (last && last.st === 400) throw new Error("Gemini 不接受這次的請求（試了 " + chain.length + " 個模型）。Google 的訊息：" + last.m + "。請截圖給開發者。");
   throw new Error("Gemini 目前忙碌，試了 " + chain.length + " 個模型都失敗，請過幾分鐘再試。Google 的訊息：" + (last ? last.m : "（無）"));
 }
 const AI_ROLES = {intro:"another engineer WJ just met during a coffee break at the conference", customer:"a customer engineer reviewing WJ's simulation results", disagree:"a project manager who wants to cut corners and disagrees with WJ", qa:"an audience member asking tough technical questions after WJ's talk", interview:"the hiring manager interviewing WJ for a senior TCAD role", teach:"a new engineer on WJ's team who keeps asking questions", smalltalk:"a friendly colleague from another company", vendor:"an EDA vendor's sales engineer", travel:"hotel, restaurant or airport staff", free:"a friendly native English speaker who is curious about WJ's work and life"};
