@@ -899,6 +899,11 @@ document.addEventListener("pointerdown", () => { if (gVoice()) audioCtx(); }, {c
 function stopG(){ if (curSrc){ const s = curSrc; curSrc = null; s.onended = null; try { s.stop(); } catch(e){} } }
 async function geminiTTS(text, voice){
   const ck = voice + "|" + text; if (TTS_CACHE.has(ck)) return TTS_CACHE.get(ck);
+  const pr = geminiTTSFetch(text, voice); TTS_CACHE.set(ck, pr); if (TTS_CACHE.size > 40) TTS_CACHE.delete(TTS_CACHE.keys().next().value);
+  pr.catch(() => TTS_CACHE.delete(ck));
+  return pr;
+}
+async function geminiTTSFetch(text, voice){
   const accent = S.state.settings.accent === "en-GB" ? "British" : "American";
   const body = {contents:[{parts:[{text:`Say this in a natural, friendly ${accent} English conversational tone: ${text}`}]}],
     generationConfig:{responseModalities:["AUDIO"], speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}};
@@ -913,8 +918,7 @@ async function geminiTTS(text, voice){
     const rate = +(((part.inlineData.mimeType || "").match(/rate=(\d+)/) || [])[1] || 24000);
     const bin = atob(part.inlineData.data), n = bin.length >> 1, f = new Float32Array(n);
     for (let i = 0; i < n; i++){ let s = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (s >= 32768) s -= 65536; f[i] = s / 32768; }
-    const out = {f, rate}; TTS_CACHE.set(ck, out); if (TTS_CACHE.size > 40) TTS_CACHE.delete(TTS_CACHE.keys().next().value);
-    return out;
+    return {f, rate};
   }
   throw new Error("TTS " + last);
 }
@@ -931,7 +935,7 @@ async function aiSpeak(text, cb){
   const v = gVoice();
   if (!v || Date.now() < ttsOffUntil){ speakRaw(text, null, done); return; }
   AI.voiceWait = true; const st = $("#aiVoiceSt"); if (st) st.textContent = "準備語音…";
-  try { const o = await geminiTTS(text, v); AI.voiceWait = false; if (st) st.textContent = ""; if (tok !== loopTok) return; playPCM(o, done); }
+  try { const o = await geminiTTS(String(text).replace(/\s+/g, " ").trim(), v); AI.voiceWait = false; if (st) st.textContent = ""; if (tok !== loopTok) return; playPCM(o, done); }
   catch(e){
     AI.voiceWait = false; if (st) st.textContent = ""; if (tok !== loopTok) return;
     ttsOffUntil = Date.now() + (/429/.test(e.message) ? 10 * 60000 : 30 * 60000); console.warn(e);
@@ -954,7 +958,8 @@ const SRCls = window.SpeechRecognition || window.webkitSpeechRecognition;
 const hasSTT = !!SRCls;
 const MIC = {rec:null, on:false, ctx:"", base:"", fin:"", tmp:"", t0:0, t1:0, onDone:null, userStop:false};
 /* how long a pause (ms) counts as "done talking"; quick answers allow longer thinking pauses */
-const SILENCE_MS = {ai:2500, rp:2500, read:1800, qr:3500};
+/* pause length is a setting (default 2 s); quick answers get extra thinking time, read-aloud a bit less */
+function silenceMs(ctx){ const b = (S.state.settings.silence || 2) * 1000; return ctx === "qr" ? b + 1500 : ctx === "read" ? Math.min(b, 1800) : b; }
 function autoSend(){ return S.state.settings.autoSend !== false; }
 function micText(){ return (MIC.base + " " + MIC.fin + " " + MIC.tmp).replace(/\s+/g," ").trim(); }
 function micPaint(){
@@ -985,7 +990,7 @@ function micStart(ctx, onDone){
       MIC.fin = f; MIC.tmp = t; if (!MIC.t0) MIC.t0 = Date.now(); MIC.t1 = Date.now(); micPaint();
       /* auto-send: once the user goes quiet for a moment, finish and submit as if "說完了" was pressed */
       clearTimeout(MIC.silT);
-      if (autoSend() && micText()) MIC.silT = setTimeout(() => { if (MIC.on && micText()) micStop(false); }, SILENCE_MS[MIC.ctx] || 2500);
+      if (autoSend() && micText()) MIC.silT = setTimeout(() => { if (MIC.on && micText()) micStop(false); }, silenceMs(MIC.ctx));
     };
     r.onerror = ev => {
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed"){ MIC.userStop = true; MIC.on = false; toast("麥克風權限被拒絕。請在網址列左邊的權限設定允許麥克風"); micPaint(); }
@@ -1051,7 +1056,7 @@ async function recStart(){
       const rms = Math.sqrt(s / buf.length), now = Date.now();
       if (now - t0 < 300){ floor = Math.min(0.03, Math.max(floor, rms)); return; }
       if (rms > Math.max(0.012, floor * 2.5)){ if (!MIC.t0){ MIC.t0 = now; micPaint(); } MIC.t1 = now; }
-      if (MIC.t0 && autoSend() && now - MIC.t1 > SILENCE_MS.ai) micStop(false);
+      if (MIC.t0 && autoSend() && now - MIC.t1 > silenceMs("ai")) micStop(false);
       else if (now - t0 > 90000) micStop(false);
     }, 100);
   } catch(e){ /* no level meter: the user presses 「說完了」 */ }
@@ -1260,7 +1265,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.1", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.2", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1389,7 +1394,8 @@ function renderSettings(){
       <div class="field"><label for="setNP">每日新句數</label><select id="setNP">${[4,8,12,16].map(n => `<option${set.newPhrase == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
       <div class="field"><label for="setNV">每日新字彙數</label><select id="setNV">${[3,5,8,10].map(n => `<option${set.newVocab == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
     </div>
-    <label class="row small"><input type="checkbox" id="setAutoSend" ${autoSend() ? "checked" : ""}> <b>說完自動送出</b>（停頓約 2–3 秒就送出，不用按「說完了」）</label>
+    <label class="row small"><input type="checkbox" id="setAutoSend" ${autoSend() ? "checked" : ""}> <b>說完自動送出</b>（停頓一下就送出，不用按「說完了」）</label>
+    ${autoSend() ? `<div class="field"><label for="setSilence">停頓多久算說完</label><select id="setSilence">${[1.5,2,2.5,3].map(x => `<option value="${x}"${(set.silence || 2) == x ? " selected" : ""}>${x} 秒${x === 1.5 ? "（最快，容易被切斷）" : x === 2 ? "（建議）" : x === 3 ? "（想得比較久時）" : ""}</option>`).join("")}</select></div>` : ""}
     <div class="field"><label for="setVoice">語音（只套用在這台裝置）</label><select id="setVoice">${voiceOptions()}</select></div>
     <div class="row"><button class="btn small primary" id="testVoice">試聽</button><span class="small muted" id="voiceInfo">${hasTTS ? "" : "這個瀏覽器不支援語音播放"}</span></div>
     <details><summary class="small">語音太生硬？</summary>
@@ -1441,6 +1447,7 @@ function renderSettings(){
 document.addEventListener("change", e => {
   const id = e.target.id; const set = S.state.settings;
   if (id === "setAuto"){ S.state.settings.auto = e.target.checked; persist("state"); renderSettings(); toast(e.target.checked ? "已開啟自動難度" : "已關閉自動難度，改用你的設定"); }
+  if (id === "setSilence"){ S.state.settings.silence = +e.target.value; persist("state"); toast("停頓 " + e.target.value + " 秒就送出"); }
   if (id === "setAutoSend"){ S.state.settings.autoSend = e.target.checked; persist("state"); toast(e.target.checked ? "說完停頓會自動送出" : "說完要按「說完了」才送出"); }
   if (id === "setRate"){ set.rate = parseFloat(e.target.value); persist("state"); }
   if (id === "setAccent"){ set.accent = e.target.value; persist("state"); const sel = $("#setVoice"); if (sel) sel.innerHTML = voiceOptions(); }
@@ -1763,37 +1770,71 @@ const GEMINI_MODELS = [["gemini-flash-latest","Gemini Flash · 最新版（預�
 function aiModels(){ return aiProv() === "gemini" ? GEMINI_MODELS : CLAUDE_MODELS; }
 /* message content may be a string or a Claude content-block array: plain text either way */
 function msgText(c){ return typeof c === "string" ? c : (c || []).filter(b => b.type === "text").map(b => b.text).join("\n"); }
-async function callGemini(system, messages, maxTokens){
+/* deep thinking makes answers slower; for conversation it is off unless the user turns it on */
+function gThink(){ return S.state.settings.gthink === true; }
+const NO_THINK_CFG = new Set();   /* models that rejected thinkingConfig */
+/* one request; streams when onText is given (Server-Sent Events) so the caller can act on partial text */
+async function gemReq(model, body, key, onText){
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + (onText ? ":streamGenerateContent?alt=sse" : ":generateContent");
+  let res;
+  try { res = await fetch(url, {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key}, body:JSON.stringify(body)}); }
+  catch(e){ throw new Error("連不到 Gemini（generativelanguage.googleapis.com），請確認網路"); }
+  if (!res.ok){ const t = await res.text().catch(() => ""); let j = null; try { j = JSON.parse(t); if (Array.isArray(j)) j = j[0]; } catch(e){}
+    return {ok:false, st:res.status, m:String((j && j.error && j.error.message) || ("HTTP " + res.status)).slice(0, 160)}; }
+  const pick = j => { const c = j && j.candidates && j.candidates[0]; return {c, t: c && c.content ? (c.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("") : ""}; };
+  if (!onText){ const j = await res.json().catch(() => null); const x = pick(j); return {ok:true, text:x.t.trim(), cand:x.c, block: j && j.promptFeedback && j.promptFeedback.blockReason}; }
+  /* SSE: lines "data: {json}" separated by blank lines */
+  const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "", text = "", cand = null, block = null;
+  for (;;){
+    const {value, done} = await rd.read(); if (done) break;
+    buf += dec.decode(value, {stream:true}); let i;
+    while ((i = buf.indexOf("\n")) >= 0){
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue;
+      let j; try { j = JSON.parse(line.slice(5)); } catch(e){ continue; }
+      const x = pick(j); if (x.c) cand = x.c; if (j.promptFeedback && j.promptFeedback.blockReason) block = j.promptFeedback.blockReason;
+      if (x.t){ text += x.t; try { onText(text); } catch(e){} }
+    }
+  }
+  return {ok:true, text:text.trim(), cand, block};
+}
+async function callGemini(system, messages, maxTokens, opts){
   const key = aiKey(); if (!key) throw new Error("NOKEY");
+  opts = opts || {};
   /* Gemini wants alternating user/model turns: merge neighbours with the same role */
-  const contents = [];
-  messages.forEach(m => { const role = m.role === "assistant" ? "model" : "user"; const parts = [{text: msgText(m.content)}];
-    if (m.audio) parts.push({inlineData:{mimeType:m.audio.mime, data:m.audio.data}});
-    const last = contents[contents.length - 1]; if (last && last.role === role) last.parts.push(...parts); else contents.push({role, parts}); });
-  /* thinking tokens count toward the output limit, so leave room for them */
-  const body = {systemInstruction:{parts:[{text:system}]}, contents, generationConfig:{maxOutputTokens:(maxTokens || 4000) + 4000}};
+  const build = () => { const contents = [];
+    messages.forEach(m => { const role = m.role === "assistant" ? "model" : "user"; const parts = [{text: msgText(m.content)}];
+      if (m.audio) parts.push({inlineData:{mimeType:m.audio.mime, data:m.audio.data}});
+      const last = contents[contents.length - 1]; if (last && last.role === role) last.parts.push(...parts); else contents.push({role, parts}); });
+    return contents; };
+  let contents = build();
   /* busy (5xx), out of free quota (429) or retired (404): move on to the next model. Free quotas are counted per model. */
   const chain = [...new Set([aiModel(), "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"])];
   let last = null;
   for (let i = 0; i < chain.length; i++){
-    const model = chain[i]; let res;
-    try { res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key}, body:JSON.stringify(body)}); }
-    catch(e){ throw new Error("連不到 Gemini（generativelanguage.googleapis.com），請確認網路"); }
-    const j = await res.json().catch(() => null);
-    if (res.ok){
-      const cand = j && j.candidates && j.candidates[0];
-      const text = cand && cand.content ? (cand.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("").trim() : "";
-      if (text){
-        /* the chosen model no longer exists: remember the one that worked */
-        if (last && last.st === 404 && i > 0){ const c = aiConf(); c.gmodel = model; aiSaveConf(c); }
-        return {text, content:[{type:"text", text}]};
+    const model = chain[i];
+    const gc = {maxOutputTokens:(maxTokens || 4000) + (gThink() ? 4000 : 500)};
+    if (!gThink() && !NO_THINK_CFG.has(model)) gc.thinkingConfig = {thinkingBudget:0};
+    const r = await gemReq(model, {systemInstruction:{parts:[{text:system}]}, contents, generationConfig:gc}, key, opts.onText);
+    if (r.ok){
+      if (r.text){
+        if (last && last.st === 404 && i > 0){ const c = aiConf(); c.gmodel = model; aiSaveConf(c); }   /* the chosen model was retired */
+        return {text:r.text, content:[{type:"text", text:r.text}]};
       }
-      if ((j && j.promptFeedback && j.promptFeedback.blockReason) || (cand && /SAFETY|BLOCK|PROHIBITED/.test(cand.finishReason || ""))) throw new Error("Gemini 沒有回答這個內容，換個說法再試");
+      if (r.block || (r.cand && /SAFETY|BLOCK|PROHIBITED/.test(r.cand.finishReason || ""))) throw new Error("Gemini 沒有回答這個內容，換個說法再試");
       last = {st:0, m:"沒有回傳內容"}; continue;
     }
-    const st = res.status, m = String((j && j.error && j.error.message) || ("HTTP " + st)).slice(0, 160);
+    const st = r.st, m = r.m;
     if ((st === 400 && /api key/i.test(m)) || st === 401 || (st === 403 && /key|permission|denied/i.test(m))) throw new Error("Gemini API key 無效，請到設定重新輸入（" + m + "）");
-    if (st === 404 || st === 429 || st >= 500){ last = {st, m}; if (st >= 500) await new Promise(r => setTimeout(r, 700)); continue; }
+    /* this model can't switch thinking off: retry it without the setting */
+    if (st === 400 && /think/i.test(m) && gc.thinkingConfig){ NO_THINK_CFG.add(model); i--; continue; }
+    /* compressed recording not accepted: convert to WAV once and remember for this device */
+    if (st === 400 && messages.some(x => x.audio && x.audio.wav)){
+      for (const x of messages) if (x.audio && x.audio.wav){ try { x.audio = {mime:"audio/wav", data: await x.audio.wav()}; } catch(e){} }
+      try { localStorage.setItem("wj-english-lab-wavonly", "1"); } catch(e){}
+      contents = build(); i--; continue;
+    }
+    if (st === 404 || st === 429 || st >= 500){ last = {st, m}; if (st >= 500) await new Promise(res => setTimeout(res, 700)); continue; }
     throw new Error("Gemini 回傳錯誤（" + st + "）：" + m);
   }
   if (last && last.st === 429) throw new Error("Gemini 免費次數暫時用完（試了 " + chain.length + " 個模型）：等一分鐘再試；如果是今天的額度用完，明天會重置。");
@@ -1806,8 +1847,8 @@ function aiScenario(){
   if (AI.topic === "free") return {zh:"自由聊天", en:"Free conversation about work, hobbies and life", role: AI_ROLES.free};
   const t = TOPICS.find(x => x.id === AI.topic) || TOPICS[0]; return {zh:t.zh, en:t.en, role:AI_ROLES[t.id] || "the other person in this scenario"};
 }
-async function callClaude(system, messages, maxTokens){
-  if (aiProv() === "gemini") return callGemini(system, messages, maxTokens);
+async function callClaude(system, messages, maxTokens, opts){
+  if (aiProv() === "gemini") return callGemini(system, messages, maxTokens, opts);
   const key = aiKey(); if (!key) throw new Error("NOKEY");
   const model = aiModel();
   const body = {model, max_tokens: maxTokens || 4000, system, messages: messages.map(m => ({role:m.role, content:m.content})), output_config:{effort:"low"}};
@@ -1870,7 +1911,10 @@ function parseAI(text){
 async function aiTurn(){
   AI.busy = true; AI.err = ""; renderAI();
   try {
-    const out = await callClaude(aiSystem(), AI.msgs, 4000);
+    /* as soon as the REPLY line is finished (HINT has started), start making the voice in parallel */
+    let pre = false;
+    const out = await callClaude(aiSystem(), AI.msgs, 4000, {onText: t => { if (pre) return; const m = t.match(/REPLY\s*[:：]\s*([\s\S]*?)\n\s*\**HINT/i);
+      if (m && m[1].trim()){ pre = true; const v = gVoice(); if (v && Date.now() >= ttsOffUntil) geminiTTS(m[1].replace(/\*\*/g, "").replace(/\s+/g, " ").trim(), v).catch(() => {}); } }});
     AI.msgs.push({role:"assistant", content: out.content.length ? out.content : out.text});
     const p = parseAI(out.text);
     const prev = AI.view[AI.view.length - 1];
@@ -1901,13 +1945,19 @@ function aiStart(){
   aiTurn();
 }
 /* spoken turn as a recording: Gemini transcribes it (HEARD line) and answers in the same call */
+function blobB64(blob){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(blob); }); }
 async function aiSendAudio(blob, ms){
   if (!AI.started || AI.busy) return;
   AI.draft = ""; AI.view.push({who:"me", text:"（正在聽你說的話…）", pending:true, ms, fix:null}); AI.busy = true; AI.err = ""; renderAI();
-  let data;
-  try { data = await toWav16k(blob); }
-  catch(e){ AI.view.pop(); AI.busy = false; AI.err = "錄音轉檔失敗，這次請改用打字，或到下方把「Gemini 聽錄音」關掉"; renderAI(); return; }
-  AI.msgs.push({role:"user", content:"(WJ's spoken reply is in the attached audio.)", audio:{mime:"audio/wav", data}});
+  /* send the recorder's own compressed file (about 10x smaller than WAV); if Gemini rejects that format,
+     callGemini converts to WAV once and this device keeps using WAV */
+  let audio = null; const base = String(blob.type || "").split(";")[0];
+  let wavOnly = false; try { wavOnly = localStorage.getItem("wj-english-lab-wavonly") === "1"; } catch(e){}
+  try {
+    if (!wavOnly && /^audio\/(webm|ogg|mp4|aac|mpeg)$/.test(base)) audio = {mime: base, data: await blobB64(blob), wav: () => toWav16k(blob)};
+    else audio = {mime:"audio/wav", data: await toWav16k(blob)};
+  } catch(e){ AI.view.pop(); AI.busy = false; AI.err = "錄音轉檔失敗，這次請改用打字，或到下方把「Gemini 聽錄音」關掉"; renderAI(); return; }
+  AI.msgs.push({role:"user", content:"(WJ's spoken reply is in the attached audio.)", audio});
   aiTurn();
 }
 function aiSend(text){ if (!AI.started || AI.busy) return; AI.draft = ""; AI.view.push({who:"me", text, fix:null}); AI.msgs.push({role:"user", content:text}); aiTurn(); }
@@ -1946,6 +1996,7 @@ function renderAI(){
         ${AI.topic === "custom" ? `<div class="field"><label for="aiCustom">用英文描述情境（誰、在哪、要談什麼）</label><input type="text" id="aiCustom" value="${esc(AI.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHands" ${AI.hands ? "checked" : ""}> 免手動：AI 說完自動打開麥克風</label>
         ${aiProv() === "gemini" && canRec ? `<label class="row small"><input type="checkbox" id="aiEar" ${S.state.settings.ear !== false ? "checked" : ""}> Gemini 聽錄音（辨識較準）</label>` : ""}
+        ${aiProv() === "gemini" ? `<label class="row small"><input type="checkbox" id="aiThink" ${gThink() ? "checked" : ""}> Gemini 深度思考（更正更仔細，但每輪多等 2–3 秒）</label>` : ""}
         ${aiProv() === "gemini" ? `<div class="field"><label for="aiVoiceSel">AI 的聲音</label><div class="row" style="flex-wrap:nowrap"><select id="aiVoiceSel" style="flex:1">${GVOICES.map(g => `<option value="${g[0]}"${gVoice() === g[0] ? " selected" : ""}>${g[1]}</option>`).join("")}</select><button class="btn small" id="aiVoiceTry">試聽</button></div><span class="small muted" id="aiVoiceSt"></span></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHide" ${AI.hide ? "checked" : ""}> 聽力模式：AI 的話先隱藏文字</label>
         ${!AI.started ? `<button class="btn primary" id="aiStartBtn">${AI.view.length ? "重新開始" : "開始對話"}：${esc(sc.zh)}</button>` : ""}`}
@@ -2325,6 +2376,7 @@ document.addEventListener("change", e => {
   if (id === "aiTopic"){ AI.topic = e.target.value; renderAI(); }
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
+  if (id === "aiThink"){ S.state.settings.gthink = e.target.checked; persist("state"); toast(e.target.checked ? "已開啟深度思考：較仔細、較慢" : "已關閉深度思考：回應較快"); }
   if (id === "aiVoiceSel"){ S.state.settings.gvoice = e.target.value; ttsOffUntil = 0; persist("state"); aiSpeak("Hi WJ, nice to meet you. This is how I sound."); }
   if (id === "aiEar"){ micStop(true); S.state.settings.ear = e.target.checked; persist("state"); toast(e.target.checked ? "改由 Gemini 聽你的錄音" : "改用瀏覽器即時辨識"); }
   if (id === "aiHide"){ AI.hide = e.target.checked; AI.view.forEach(v => { if (v.who === "ai") v.show = !AI.hide; }); renderAI(); }
