@@ -874,7 +874,14 @@ function speakRaw(text, rate, onend, voice){
 }
 function play(text, rate){ loopTok++; speakRaw(text, rate); }
 /* normal speed: follows the level of the skill being practised (auto difficulty), else the setting */
-function baseRate(){ if (!auto()) return S.state.settings.rate; const v = currentView(); const sk = v === "listen" ? "listen" : v === "talk" ? "speak" : v === "read" ? "read" : null; return sk ? LV_RATE[lvOf(sk) - 1] : S.state.settings.rate; }
+const PACES = {auto:["依等級自動", 0, ""], slow:["🐢 慢速學習（約 120 WPM）", 0.8, "at a slow, clear learner-friendly pace, about 120 words per minute"],
+  normal:["🗣️ 一般對話（約 150 WPM）", 1.0, "at a normal native conversational pace, about 150 words per minute"],
+  cnn:["📺 CNN 新聞（約 170 WPM）", 1.12, "at the brisk, crisp pace of a CNN news anchor, about 170 words per minute"],
+  fast:["⚡ 更快（約 190 WPM）", 1.25, "quickly, like a fast native speaker, about 190 words per minute"]};
+function pace(){ const p = S.state.settings.pace; return PACES[p] ? p : "auto"; }
+/* how the Gemini voice is told to pace itself: the chosen preset, or matched to the current rate */
+function paceText(){ const p = pace(); if (p !== "auto") return PACES[p][2]; const r = baseRate(); return PACES[r < 0.9 ? "slow" : r < 1.06 ? "normal" : r < 1.18 ? "cnn" : "fast"][2]; }
+function baseRate(){ if (pace() !== "auto") return PACES[pace()][1]; if (!auto()) return S.state.settings.rate; const v = currentView(); const sk = v === "listen" ? "listen" : v === "talk" ? "speak" : v === "read" ? "read" : null; return sk ? LV_RATE[lvOf(sk) - 1] : S.state.settings.rate; }
 /* a second, different English voice for the other speaker in a dialogue (null if the device has only one) */
 function secondVoice(){ const a = pickVoice(); const en = englishVoices().filter(v => !a || v.name !== a.name); return en.find(v => vnorm(v) === S.state.settings.accent) || en[0] || null; }
 /* play several lines in a row; onLine(i) fires as each starts, onDone at the end */
@@ -898,7 +905,7 @@ function audioCtx(){ if (!actx){ const AC = window.AudioContext || window.webkit
 document.addEventListener("pointerdown", () => { if (gVoice()) audioCtx(); }, {capture:true, passive:true});
 function stopG(){ if (curSrc){ const s = curSrc; curSrc = null; s.onended = null; try { s.stop(); } catch(e){} } }
 async function geminiTTS(text, voice){
-  const ck = voice + "|" + text; if (TTS_CACHE.has(ck)) return TTS_CACHE.get(ck);
+  const ck = voice + "|" + paceText() + "|" + text; if (TTS_CACHE.has(ck)) return TTS_CACHE.get(ck);
   const pr = geminiTTSFetch(text, voice); TTS_CACHE.set(ck, pr); if (TTS_CACHE.size > 40) TTS_CACHE.delete(TTS_CACHE.keys().next().value);
   pr.catch(() => TTS_CACHE.delete(ck));
   return pr;
@@ -927,7 +934,7 @@ function whenAt(t){ return (new Date(t).toDateString() === new Date().toDateStri
 function hhmm(t){ const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
 async function geminiTTSFetch(text, voice){
   const accent = S.state.settings.accent === "en-GB" ? "British" : "American";
-  const body = {contents:[{parts:[{text:`Say this in a natural, friendly ${accent} English conversational tone: ${text}`}]}],
+  const body = {contents:[{parts:[{text:`Say this in a natural, friendly ${accent} English conversational tone, ${paceText()}: ${text}`}]}],
     generationConfig:{responseModalities:["AUDIO"], speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}};
   let last = "";
   for (const m of TTS_MODELS){
@@ -1336,7 +1343,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.6", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.7", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1467,9 +1474,10 @@ function renderSettings(){
   <div class="card">
     <h2>語音與每日份量</h2>
     <label class="row small"><input type="checkbox" id="setAuto" ${auto() ? "checked" : ""}> <b>依成績自動調整難度</b>（語速、每日新句數、提示多寡會跟著等級變）</label>
-    ${auto() ? `<p class="small muted">自動模式下，下面的「預設語速」和「每日新句／新字彙數」不會使用，改由各技能等級決定。</p>` : ""}
+    ${auto() ? `<p class="small muted">自動模式下，「每日新句／新字彙數」改由各技能等級決定；語速選「依等級自動」時也是。</p>` : ""}
+    <p class="small muted">語速套用在聽寫、聽力測驗、跟讀、AI 對話（包含 Gemini 的聲音）。每句旁的「慢速」按鈕仍是 0.7×。</p>
     <div class="grid2">
-      <div class="field"><label for="setRate">預設語速</label><select id="setRate">${[0.7,0.85,1].map(r => `<option value="${r}"${set.rate == r ? " selected" : ""}>${r}×</option>`).join("")}</select></div>
+      <div class="field"><label for="setPace">語速</label><select id="setPace">${Object.entries(PACES).map(([k, v]) => `<option value="${k}"${pace() === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
       <div class="field"><label for="setAccent">口音</label><select id="setAccent"><option value="en-US"${set.accent === "en-US" ? " selected" : ""}>美式 en-US</option><option value="en-GB"${set.accent === "en-GB" ? " selected" : ""}>英式 en-GB</option></select></div>
       <div class="field"><label for="setNP">每日新句數</label><select id="setNP">${[4,8,12,16].map(n => `<option${set.newPhrase == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
       <div class="field"><label for="setNV">每日新字彙數</label><select id="setNV">${[3,5,8,10].map(n => `<option${set.newVocab == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
@@ -1532,6 +1540,7 @@ document.addEventListener("change", e => {
   if (id === "setEar"){ micStop(true); S.state.settings.ear = e.target.checked; persist("state"); toast(e.target.checked ? "口說改由 Gemini 聽錄音" : "口說改用瀏覽器即時辨識"); }
   if (id === "setSilence"){ S.state.settings.silence = +e.target.value; persist("state"); toast("停頓 " + e.target.value + " 秒就送出"); }
   if (id === "setAutoSend"){ S.state.settings.autoSend = e.target.checked; persist("state"); toast(e.target.checked ? "說完停頓會自動送出" : "說完要按「說完了」才送出"); }
+  if (id === "setPace"){ S.state.settings.pace = e.target.value; persist("state"); play("Good evening. Here are the top stories we're following for you tonight, starting with new developments in the semiconductor industry."); }
   if (id === "setRate"){ set.rate = parseFloat(e.target.value); persist("state"); }
   if (id === "setAccent"){ set.accent = e.target.value; persist("state"); const sel = $("#setVoice"); if (sel) sel.innerHTML = voiceOptions(); }
   if (id === "setVoice"){ setVoicePref(e.target.value); const v = pickVoice(); const vi = $("#voiceInfo"); if (vi) vi.textContent = v ? "目前語音：" + v.name : ""; if (v) play("Hi WJ, this is how I sound now."); }
@@ -2104,6 +2113,7 @@ function renderAI(){
         <label class="row small"><input type="checkbox" id="aiHands" ${AI.hands ? "checked" : ""}> 免手動：AI 說完自動打開麥克風</label>
         ${aiProv() === "gemini" && canRec ? `<label class="row small"><input type="checkbox" id="aiEar" ${S.state.settings.ear !== false ? "checked" : ""}> Gemini 聽錄音（辨識較準）</label>` : ""}
         ${aiProv() === "gemini" ? `<label class="row small"><input type="checkbox" id="aiThink" ${gThink() ? "checked" : ""}> Gemini 深度思考（更正更仔細，但每輪多等 2–3 秒）</label>` : ""}
+        <div class="field"><label for="aiPace">AI 說話速度</label><select id="aiPace">${Object.entries(PACES).map(([k, v]) => `<option value="${k}"${pace() === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
         ${aiProv() === "gemini" ? `<div class="field"><label for="aiVoiceSel">AI 的聲音</label><div class="row" style="flex-wrap:nowrap"><select id="aiVoiceSel" style="flex:1">${GVOICES.map(g => `<option value="${g[0]}"${gVoice() === g[0] ? " selected" : ""}>${g[1]}</option>`).join("")}</select><button class="btn small" id="aiVoiceTry">試聽</button></div><span class="small muted" id="aiVoiceSt"></span></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHide" ${AI.hide ? "checked" : ""}> 聽力模式：AI 的話先隱藏文字</label>
         ${!AI.started ? `<button class="btn primary" id="aiStartBtn">${AI.view.length ? "重新開始" : "開始對話"}：${esc(sc.zh)}</button>` : ""}`}
@@ -2484,6 +2494,7 @@ document.addEventListener("change", e => {
   if (id === "aiMood"){ S.state.settings.aimood = e.target.value; persist("state"); if (AI.started) toast("新的態度會在下一句開始生效"); }
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
+  if (id === "aiPace"){ S.state.settings.pace = e.target.value; persist("state"); toast("語速：" + PACES[pace()][0] + "（下一句開始）"); }
   if (id === "aiThink"){ S.state.settings.gthink = e.target.checked; persist("state"); toast(e.target.checked ? "已開啟深度思考：較仔細、較慢" : "已關閉深度思考：回應較快"); }
   if (id === "aiVoiceSel"){ S.state.settings.gvoice = e.target.value; ttsOffUntil = 0; persist("state"); aiSpeak("Hi WJ, nice to meet you. This is how I sound."); }
   if (id === "aiEar"){ micStop(true); S.state.settings.ear = e.target.checked; persist("state"); toast(e.target.checked ? "改由 Gemini 聽你的錄音" : "改用瀏覽器即時辨識"); }
