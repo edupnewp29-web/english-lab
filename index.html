@@ -554,7 +554,7 @@ VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],z
 function defaults(){ return {
   state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5},newToday:{d:"",phrase:0,vocab:0}},
   custom:{items:[], articles:[]},
-  log:{lessons:[], speak:[], done:{}, write:[]}
+  log:{lessons:[], speak:[], done:{}, write:[], time:{}}
 };}
 let S = defaults();
 const LS_KEY = "wj-english-lab-v1";
@@ -573,7 +573,8 @@ function merge(j){
   if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : []};
   if (j.log && typeof j.log === "object"){
     S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : [],
-      done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : []};
+      done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : [],
+      time: j.log.time && typeof j.log.time === "object" && !Array.isArray(j.log.time) ? clone(j.log.time) : {}};
   }
 }
 /* finished reading / listening exercises: done[id] = {d, s (score 0-1)} */
@@ -937,8 +938,9 @@ function renderHome(){
   <div class="card"><div class="stats-line">
     <div><b>${streak}</b><span>連續天數</span></div>
     <div><b>${sp.length}</b><span>今天開口</span></div>
-    <div><b>${Object.keys(S.state.srs).length}</b><span>學過的句子/字</span></div>
+    <div><b>${Math.round(((S.log.time[today()] || {}).all || 0) / 60)}</b><span>今天分鐘</span></div>
   </div></div>
+  ${timeCard()}
   ${mistakes.length ? `<details class="card"><summary>最近被更正的句子（${mistakes.length}）</summary><div class="list">${mistakes.map(c => `<div class="item"><button class="btn icon small soft" data-say="${esc(c.r)}" aria-label="播放">▶</button><div><div class="en">${esc(c.r)}</div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</div></div><span></span></div>`).join("")}</div></details>` : ""}`;
 }
 function renderSettings(){
@@ -1972,6 +1974,49 @@ document.addEventListener("click", e => {
     case "aiEndBtn": aiEnd(); break;
   }
 });
+
+/* ================= STUDY TIME =================
+   Counts only active use: page visible AND (a click/key/scroll in the last 90 s, speech playing, or mic on).
+   log.time["YYYY-MM-DD"] = {all: seconds, listen, talk, read, write, bank} */
+const TICK = 15; let lastAct = Date.now();
+["pointerdown","keydown","scroll","touchstart","input"].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, {passive:true, capture:true}));
+function studying(){
+  if (document.visibilityState !== "visible") return false;
+  let speaking = false; try { speaking = hasTTS && speechSynthesis.speaking; } catch(e){}
+  return speaking || MIC.on || Date.now() - lastAct < 90000;
+}
+const SKILL = {listen:"聽力", talk:"口說", read:"閱讀", write:"寫作", bank:"字庫"};
+setInterval(() => {
+  if (!studying()) return;
+  const d = today(), v = currentView(); const t = S.log.time[d] || (S.log.time[d] = {all:0});
+  t.all += TICK; if (SKILL[v]) t[v] = (t[v] || 0) + TICK;
+  /* keep about a year */
+  const keys = Object.keys(S.log.time); if (keys.length > 400) keys.sort().slice(0, keys.length - 400).forEach(k => delete S.log.time[k]);
+  persist("log");
+  const el = document.getElementById("timeToday"); if (el) el.textContent = fmtMin(t.all);
+}, TICK * 1000);
+function fmtMin(sec){ const m = Math.round((sec || 0) / 60); return m < 60 ? m + " 分" : Math.floor(m / 60) + " 時 " + (m % 60) + " 分"; }
+function dayKey(offset){ const d = new Date(Date.now() - offset * DAY); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function timeCard(){
+  const T = S.log.time, td = T[today()] || {all:0};
+  const days = [6,5,4,3,2,1,0].map(o => ({k: dayKey(o), s: (T[dayKey(o)] || {}).all || 0}));
+  const max = Math.max(600, ...days.map(x => x.s)); const week = days.reduce((a,x) => a + x.s, 0);
+  const month = Object.keys(T).filter(k => k.slice(0,7) === today().slice(0,7)).reduce((a,k) => a + (T[k].all || 0), 0);
+  const wd = ["日","一","二","三","四","五","六"];
+  return `<details class="card"><summary>學習時間 · 今天 <span id="timeToday">${fmtMin(td.all)}</span></summary>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+      <div class="stats-line"><div><b>${fmtMin(td.all)}</b><span>今天</span></div><div><b>${fmtMin(week)}</b><span>最近 7 天</span></div><div><b>${fmtMin(month)}</b><span>本月</span></div></div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:110px" aria-label="最近 7 天每日學習時間">
+        ${days.map(x => `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end" title="${x.k}：${fmtMin(x.s)}">
+          <span class="small muted" style="font-size:.7rem">${x.s ? Math.round(x.s/60) : ""}</span>
+          <i style="display:block;width:70%;max-width:28px;border-radius:4px 4px 0 0;background:${x.k === today() ? "var(--accent)" : "var(--line)"};height:${Math.max(2, Math.round(x.s / max * 80))}px"></i>
+          <span class="small muted" style="font-size:.72rem">${wd[new Date(x.k + "T12:00").getDay()]}</span></div>`).join("")}
+      </div>
+      <div class="list">${Object.keys(SKILL).map(k => `<div class="item" style="grid-template-columns:52px 1fr auto;align-items:center;padding:6px 0"><span class="label">${SKILL[k]}</span>
+        <div class="progress"><i style="width:${td.all ? Math.round((td[k] || 0) / td.all * 100) : 0}%"></i></div><span class="small">${fmtMin(td[k])}</span></div>`).join("")}</div>
+      <p class="small muted">只計算真正在使用的時間：頁面開著，而且 90 秒內有操作、正在播放語音或使用麥克風。單位：分鐘。</p>
+    </div></details>`;
+}
 
 /* ================= BOOT ================= */
 loadLocal();
