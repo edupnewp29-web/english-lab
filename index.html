@@ -190,7 +190,7 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
 </head>
 <body>
 <header class="top">
-  <div class="brand"><h1>WJ English Lab</h1><small>LISTEN · SPEAK · READ · WRITE</small></div>
+  <div class="brand"><h1>WJ English Lab</h1><small>LISTEN · SPEAK · READ · WRITE · <span id="appVer"></span></small></div>
   <div class="row" style="flex-wrap:nowrap"><span class="sync" id="sync">本機模式</span><a class="btn icon small" href="#settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
 </header>
 
@@ -1077,6 +1077,29 @@ function renderHome(){
   ${timeCard()}
   ${mistakes.length ? `<details class="card"><summary>最近被更正的句子（${mistakes.length}）</summary><div class="list">${mistakes.map(c => `<div class="item"><button class="btn icon small soft" data-say="${esc(c.r)}" aria-label="播放">▶</button><div><div class="en">${esc(c.r)}</div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</div></div><span></span></div>`).join("")}</div></details>` : ""}`;
 }
+/* ================= VERSION =================
+   Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
+   because phones (iPhone Safari especially) often keep showing a cached older page. */
+const APP_VERSION = "v3.9", APP_DATE = "2026-11-27";
+async function checkUpdate(manual){
+  if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
+  try {
+    const t = await (await fetch(location.pathname + "?v=" + Date.now(), {cache:"no-store"})).text();
+    const m = t.match(/const APP_VERSION = "([^"]+)"/);
+    if (m && m[1] !== APP_VERSION){ showUpdate(m[1]); return; }
+    if (manual) toast("已經是最新版 " + APP_VERSION);
+  } catch(e){ if (manual) toast("無法檢查更新，請確認網路"); }
+}
+function showUpdate(v){
+  if (document.getElementById("updBar")) return;
+  const b = document.createElement("button"); b.id = "updBar"; b.className = "btn primary";
+  b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 8px);z-index:60;box-shadow:0 4px 16px rgba(0,0,0,.35)";
+  b.textContent = `有新版本 ${v}，點這裡更新`; b.onclick = () => location.reload(); document.body.appendChild(b);
+}
+document.getElementById("appVer").textContent = APP_VERSION;
+setTimeout(() => checkUpdate(false), 3000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(false); });
+
 /* ================= QR CODE (byte mode, ECC M, versions 1–10; port of Nayuki's reference algorithm) ================= */
 function qrMatrix(text){
   const data = [...new TextEncoder().encode(text)];
@@ -1200,7 +1223,8 @@ function renderSettings(){
     <div class="field"><label for="backupBox">把全部資料複製出來存好，或貼上備份來還原</label><textarea id="backupBox" placeholder="按「匯出」產生備份，或把之前的備份貼在這裡"></textarea></div>
     <div class="row"><button class="btn small" id="exportBtn">匯出並複製</button><button class="btn small danger" id="importBtn">${importArmed ? "再按一次確認覆蓋" : "從備份還原"}</button></div>
   </div>
-  <p class="small muted">口說功能需要麥克風：建議用 Chrome 或 Edge。iPhone Safari 支援度較差，辨識不到時可改用打字。</p>`;
+  <p class="small muted">口說功能需要麥克風：建議用 Chrome 或 Edge。iPhone Safari 支援度較差，辨識不到時可改用打字。</p>
+  <p class="small muted">目前版本：<b>${APP_VERSION}</b>（${APP_DATE}）　<button class="btn small" id="verCheck">檢查更新</button></p>`;
   const v = pickVoice(); const vi = $("#voiceInfo"); if (hasTTS && vi) vi.textContent = v ? "目前：" + v.name : "使用系統預設英文語音";
 }
 document.addEventListener("change", e => {
@@ -2286,6 +2310,7 @@ document.addEventListener("click", e => {
       const c = aiConf(); c.provider = aiProv(); if ($("#aiRemember").checked){ c[f] = k; aiSaveConf(c); AI_KEY_SESSION = ""; } else { delete c[f]; aiSaveConf(c); AI_KEY_SESSION = k; }
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
+    case "verCheck": checkUpdate(true); break;
     case "qrToggle": qrOpen = !qrOpen; renderSettings(); if (qrOpen){ const q = $("#qrToggle"); if (q) q.scrollIntoView({block:"start", behavior:"smooth"}); } break;
     case "aiStartBtn": aiStart(); break;
     case "aiEndBtn": aiEnd(); break;
