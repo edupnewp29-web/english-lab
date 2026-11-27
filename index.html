@@ -555,8 +555,8 @@ VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],z
 function defaults(){ return {
   state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5,auto:true},newToday:{d:"",phrase:0,vocab:0},
     lv:{listen:{lv:2,since:0},speak:{lv:2,since:0},read:{lv:2,since:0},write:{lv:2,since:0},vocab:{lv:2,since:0}}},
-  custom:{items:[], articles:[]},
-  log:{lessons:[], speak:[], done:{}, write:[], time:{}, score:[]}
+  custom:{items:[], articles:[], del:{}},
+  log:{lessons:[], speak:[], done:{}, write:[], time:{}, tdev:{}, score:[]}
 };}
 let S = defaults();
 const LS_KEY = "wj-english-lab-v1";
@@ -573,12 +573,17 @@ function merge(j){
     S.state.lv = Object.assign(defaults().state.lv, st.lv || {});
     if (!S.state.srs || typeof S.state.srs !== "object") S.state.srs = {};
   }
-  if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : []};
+  if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : [],
+    del: j.custom.del && typeof j.custom.del === "object" ? clone(j.custom.del) : {}};
   if (j.log && typeof j.log === "object"){
     S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : [],
       done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : [],
       time: j.log.time && typeof j.log.time === "object" && !Array.isArray(j.log.time) ? clone(j.log.time) : {},
-      score: Array.isArray(j.log.score) ? clone(j.log.score) : []};
+      score: Array.isArray(j.log.score) ? clone(j.log.score) : [],
+      tdev: j.log.tdev && typeof j.log.tdev === "object" && !Array.isArray(j.log.tdev) ? clone(j.log.tdev) : null};
+    /* study time is kept per device so two devices used on the same day add up; older data belongs to this device */
+    if (!S.log.tdev) S.log.tdev = {[DEV]: clone(S.log.time)};
+    recomputeTime();
   }
 }
 /* finished reading / listening exercises: done[id] = {d, s (score 0-1)} */
@@ -633,8 +638,9 @@ function logSpeak(rec){ S.log.speak.push(Object.assign({d: today(), t: Date.now(
 function loadLocal(){ try { const j = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (j) merge(j); } catch(e){} }
 function saveLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){} }
 const pending = new Set(); const writing = {}; let flushTimer = null;
-function persist(...docs){ docs.forEach(d => pending.add(d)); saveLocal(); clearTimeout(flushTimer); flushTimer = setTimeout(flush, 800); }
+function persist(...docs){ docs.forEach(d => pending.add(d)); saveLocal(); clearTimeout(flushTimer); flushTimer = setTimeout(flush, mode === "fb" ? 4000 : 800); }
 async function flush(){
+  if (mode === "fb") return fbFlush();
   if (mode !== "cloud" || !dbRefs) return;
   for (const d of [...pending]){
     if (writing[d]) continue;
@@ -678,6 +684,121 @@ async function initCloud(){
     }
   } catch(e){ clearTimeout(timer); setSync("err", "雲端無法使用，先存本機"); }
 }
+
+/* ================= FIREBASE SYNC (phone ↔ computer) =================
+   Both devices share a random sync code; data lives in englishLab/{code}/parts/{state|custom|log|write}
+   as a JSON string. Every write is a transaction that MERGES local and cloud data, so practice done on
+   either device is never lost: logs are unioned, SRS keeps the latest review, study time is per device.
+   Settings, the voice and the API key stay per device. */
+const FIREBASE_CONFIG = null;   /* filled in once the english-lab Firebase project exists */
+const DEV = (() => { try { let d = localStorage.getItem("wj-english-lab-dev"); if (!d){ d = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); localStorage.setItem("wj-english-lab-dev", d); } return d; } catch(e){ return "d-nostorage"; } })();
+const SYNC_K = "wj-english-lab-sync";
+function syncCode(){ try { return (JSON.parse(localStorage.getItem(SYNC_K) || "{}") || {}).code || ""; } catch(e){ return ""; } }
+function setSyncCode(code){ try { if (code) localStorage.setItem(SYNC_K, JSON.stringify({code})); else localStorage.removeItem(SYNC_K); } catch(e){} }
+function newSyncCode(){ const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const r = crypto.getRandomValues(new Uint8Array(24)); return [...r].map(x => A[x % A.length]).join(""); }
+function fmtCode(c){ return c.replace(/(.{4})(?=.)/g, "$1-"); }
+function recomputeTime(){
+  const T = {}; Object.values(S.log.tdev || {}).forEach(days => Object.entries(days || {}).forEach(([d, x]) => {
+    const t = T[d] || (T[d] = {all:0}); Object.entries(x || {}).forEach(([k, v]) => { t[k] = (t[k] || 0) + (+v || 0); }); }));
+  S.log.time = T;
+}
+/* ---- merging ---- */
+const recKey = r => r.t || (r.d ? Date.parse(r.d) : 0);
+function unionRecs(a, b, cap){
+  const seen = new Set(), out = [];
+  [...(b || []), ...(a || [])].forEach(r => { const k = JSON.stringify(r); if (!seen.has(k)){ seen.add(k); out.push(r); } });
+  out.sort((p, q) => recKey(p) - recKey(q)); return cap ? out.slice(-cap) : out;
+}
+function mergePart(p, a, b){
+  if (!b) return a; if (!a) return b;
+  if (p === "state"){
+    const o = clone(a);   /* settings stay this device's own */
+    const srs = Object.assign({}, b.srs || {}); Object.entries(a.srs || {}).forEach(([k, v]) => { const r = srs[k]; if (!r || (v.last || 0) >= (r.last || 0)) srs[k] = v; }); o.srs = srs;
+    o.lv = {}; new Set([...Object.keys(a.lv || {}), ...Object.keys(b.lv || {})]).forEach(k => { const x = (a.lv || {})[k], y = (b.lv || {})[k]; o.lv[k] = !y ? x : !x ? y : (y.since || 0) > (x.since || 0) ? y : x; });
+    const sa = a.streak || {}, sb = b.streak || {}; o.streak = (sb.last || "") > (sa.last || "") || (sb.last === sa.last && (sb.count || 0) > (sa.count || 0)) ? sb : sa;
+    const na = a.newToday || {}, nb = b.newToday || {};
+    o.newToday = na.d === nb.d ? {d: na.d, phrase: Math.max(na.phrase || 0, nb.phrase || 0), vocab: Math.max(na.vocab || 0, nb.vocab || 0)} : (nb.d || "") > (na.d || "") ? nb : na;
+    return o;
+  }
+  if (p === "custom"){
+    const del = Object.assign({}, b.del || {}, a.del || {});
+    const byId = new Map(), seenEn = new Set(), items = [];
+    [...(a.items || []), ...(b.items || [])].forEach(it => { if (!it || del[it.id] || byId.has(it.id)) return; const en = String(it.en || "").trim().toLowerCase();
+      if (seenEn.has(en)) return; seenEn.add(en); byId.set(it.id, 1); items.push(it); });
+    const arts = new Map(); [...(b.articles || []), ...(a.articles || [])].forEach(x => { if (x && !del[x.id]) arts.set(x.id, x); });
+    return {items, articles: [...arts.values()].slice(-20), del};
+  }
+  if (p === "write") return {w: unionRecs(a.w, b.w, 300)};
+  /* log */
+  const o = {lessons: unionRecs(a.lessons, b.lessons), speak: unionRecs(a.speak, b.speak, 500), score: unionRecs(a.score, b.score, 3000), done: Object.assign({}, b.done || {}), tdev: {}};
+  Object.entries(a.done || {}).forEach(([k, v]) => { const r = o.done[k]; if (!r || (v.d || "") > (r.d || "") || (v.d === r.d && (v.s || 0) >= (r.s || 0))) o.done[k] = v; });
+  [a.tdev || {}, b.tdev || {}].forEach(src => Object.entries(src).forEach(([dev, days]) => { const t = o.tdev[dev] || (o.tdev[dev] = {});
+    Object.entries(days || {}).forEach(([d, x]) => { const y = t[d] || (t[d] = {}); Object.entries(x || {}).forEach(([k, v]) => { y[k] = Math.max(y[k] || 0, +v || 0); }); }); }));
+  return o;
+}
+function partGet(p){
+  if (p === "state") return S.state; if (p === "custom") return S.custom; if (p === "write") return {w: S.log.write};
+  const L = S.log; return {lessons: L.lessons, speak: L.speak, score: L.score, done: L.done, tdev: L.tdev};
+}
+function partApply(p, v){
+  if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); }
+  else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}};
+  else if (p === "write") S.log.write = v.w || [];
+  else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
+}
+/* ---- Firebase ---- */
+let FB = null, fbUnsubs = [], fbLast = {};
+const FB_PARTS = ["state", "custom", "log", "write"];
+async function fbInit(){
+  if (FB) return FB;
+  if (!FIREBASE_CONFIG) throw new Error("NOCONFIG");
+  const V = "10.12.2", base = "https://www.gstatic.com/firebasejs/" + V + "/";
+  const [app, auth, fs] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js"), import(base + "firebase-firestore.js")]);
+  const a = app.initializeApp(FIREBASE_CONFIG, "english-lab");
+  await auth.signInAnonymously(auth.getAuth(a));
+  FB = {fs, db: fs.getFirestore(a)}; return FB;
+}
+function fbRef(p){ return FB.fs.doc(FB.db, "englishLab", syncCode(), "parts", p); }
+async function fbPush(p, force){
+  const mine = JSON.stringify(partGet(p));
+  if (!force && fbLast[p] === mine) return;   /* nothing new on this device */
+  let out = "";
+  await FB.fs.runTransaction(FB.db, async tx => {
+    const snap = await tx.get(fbRef(p));
+    const remote = snap.exists() ? JSON.parse(snap.data().j || "null") : null;
+    const merged = mergePart(p, clone(partGet(p)), remote);
+    partApply(p, merged); out = JSON.stringify(merged);
+    tx.set(fbRef(p), {j: out, t: Date.now(), dev: DEV});
+  });
+  fbLast[p] = out; saveLocal();
+}
+async function fbFlush(){
+  if (!FB || !syncCode()) return;
+  const parts = new Set(); [...pending].forEach(d => (d === "log" ? ["log", "write"] : [d]).forEach(x => parts.add(x))); pending.clear();
+  try { for (const p of parts) await fbPush(p); setSync("ok"); }
+  catch(e){ parts.forEach(p => pending.add(p === "write" ? "log" : p)); setSync("err", "同步失敗，已存在本機"); console.warn("sync", e);
+    clearTimeout(flushTimer); flushTimer = setTimeout(flush, 15000); }
+}
+function softRefresh(){ const v = currentView(); if (v === "home") renderHome(); else if (v === "scores") renderScores(); else if (v === "settings") renderSettings(); }
+async function startSync(){
+  if (!syncCode() || !FIREBASE_CONFIG) return false;
+  setSync("loading");
+  try {
+    await Promise.race([fbInit(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
+    mode = "fb";
+    for (const p of FB_PARTS) await fbPush(p, true);
+    fbUnsubs.forEach(u => u());
+    fbUnsubs = FB_PARTS.map(p => FB.fs.onSnapshot(fbRef(p), snap => {
+      if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+      const d = snap.data(); if (d.dev === DEV || d.j === fbLast[p]) return;
+      partApply(p, mergePart(p, clone(partGet(p)), JSON.parse(d.j))); fbLast[p] = d.j; saveLocal(); softRefresh(); setSync("ok");
+    }, err => { console.warn("listen", err); setSync("err", "同步中斷，已存在本機"); }));
+    setSync("ok"); softRefresh(); return true;
+  } catch(e){ mode = "local"; console.warn("sync", e); setSync("err", e.message === "timeout" ? "雲端連線太慢，先存本機" : "雲端同步失敗，先存本機"); return false; }
+}
+function stopSync(){ fbUnsubs.forEach(u => u()); fbUnsubs = []; fbLast = {}; setSyncCode(""); mode = "local"; setSync("local"); }
+/* push right away when the page is hidden (switching apps on the phone) */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && mode === "fb" && pending.size){ clearTimeout(flushTimer); flush(); } });
 
 /* ================= UTIL ================= */
 const DAY = 86400000;
@@ -758,7 +879,59 @@ function speakSeq(items, opts){
     speakRaw(it.text, opts.rate || null, () => { if (tok === loopTok) setTimeout(next, opts.gap || 450); }, it.voice || null); };
   next();
 }
-function stopSpeech(){ loopTok++; if (hasTTS) try { speechSynthesis.cancel(); } catch(e){} }
+function stopSpeech(){ loopTok++; stopG(); if (hasTTS) try { speechSynthesis.cancel(); } catch(e){} }
+
+/* ---------- Gemini natural voice for the AI conversation (falls back to the device voice) ---------- */
+const GVOICES = [["", "手機／電腦內建聲音"], ["Aoede", "Aoede · 女聲，輕快自然"], ["Kore", "Kore · 女聲，沉穩"], ["Leda", "Leda · 女聲，年輕"], ["Puck", "Puck · 男聲，活潑"], ["Charon", "Charon · 男聲，穩重"], ["Orus", "Orus · 男聲，堅定"]];
+const TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts"];
+const TTS_CACHE = new Map(); let ttsOffUntil = 0, curSrc = null, actx = null;
+function gVoice(){ if (aiProv() !== "gemini" || !aiKey()) return ""; const v = S.state.settings.gvoice; return v === undefined ? "Aoede" : v; }
+function audioCtx(){ if (!actx){ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; actx = new AC(); } if (actx.state === "suspended") actx.resume(); return actx; }
+/* iPhone only lets audio start from a tap: unlock the audio context on the first touch */
+document.addEventListener("pointerdown", () => { if (gVoice()) audioCtx(); }, {capture:true, passive:true});
+function stopG(){ if (curSrc){ const s = curSrc; curSrc = null; s.onended = null; try { s.stop(); } catch(e){} } }
+async function geminiTTS(text, voice){
+  const ck = voice + "|" + text; if (TTS_CACHE.has(ck)) return TTS_CACHE.get(ck);
+  const accent = S.state.settings.accent === "en-GB" ? "British" : "American";
+  const body = {contents:[{parts:[{text:`Say this in a natural, friendly ${accent} English conversational tone: ${text}`}]}],
+    generationConfig:{responseModalities:["AUDIO"], speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}};
+  let last = "";
+  for (const m of TTS_MODELS){
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":aiKey()}, body:JSON.stringify(body)});
+    if (res.status === 404){ last = "404"; continue; }
+    if (!res.ok) throw new Error("TTS " + res.status);
+    const j = await res.json(); const c = j.candidates && j.candidates[0];
+    const part = c && c.content && (c.content.parts || []).find(p => p.inlineData && p.inlineData.data);
+    if (!part) throw new Error("TTS empty");
+    const rate = +(((part.inlineData.mimeType || "").match(/rate=(\d+)/) || [])[1] || 24000);
+    const bin = atob(part.inlineData.data), n = bin.length >> 1, f = new Float32Array(n);
+    for (let i = 0; i < n; i++){ let s = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (s >= 32768) s -= 65536; f[i] = s / 32768; }
+    const out = {f, rate}; TTS_CACHE.set(ck, out); if (TTS_CACHE.size > 40) TTS_CACHE.delete(TTS_CACHE.keys().next().value);
+    return out;
+  }
+  throw new Error("TTS " + last);
+}
+function playPCM(o, onend){
+  const ac = audioCtx(); if (!ac) throw new Error("no audio");
+  const b = ac.createBuffer(1, o.f.length, o.rate); b.copyToChannel(o.f, 0);
+  const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination);
+  s.onended = () => { if (curSrc === s){ curSrc = null; if (onend) onend(); } };
+  stopG(); curSrc = s; s.start();
+}
+/* speak an AI line with the Gemini voice; cb runs only if nothing else was played in between */
+async function aiSpeak(text, cb){
+  stopSpeech(); micStop(true); const tok = loopTok; const done = () => { if (tok === loopTok && cb) cb(); };
+  const v = gVoice();
+  if (!v || Date.now() < ttsOffUntil){ speakRaw(text, null, done); return; }
+  AI.voiceWait = true; const st = $("#aiVoiceSt"); if (st) st.textContent = "準備語音…";
+  try { const o = await geminiTTS(text, v); AI.voiceWait = false; if (st) st.textContent = ""; if (tok !== loopTok) return; playPCM(o, done); }
+  catch(e){
+    AI.voiceWait = false; if (st) st.textContent = ""; if (tok !== loopTok) return;
+    ttsOffUntil = Date.now() + (/429/.test(e.message) ? 10 * 60000 : 30 * 60000); console.warn(e);
+    toast(/429/.test(e.message) ? "Gemini 語音的免費次數暫時用完，先用手機聲音" : "Gemini 語音暫時不能用，先用手機聲音");
+    speakRaw(text, null, done);
+  }
+}
 function shadowLoop(text, times){
   const tok = ++loopTok; let k = 0;
   const gap = Math.min(9000, text.split(/\s+/).length * 480 + 900);
@@ -1022,7 +1195,7 @@ function show(){
   if (h === "vocab") BK.mode = "cards";
   if (ALIAS[h]) history.replaceState(null, "", "#" + ALIAS[h][0]);
   const v = currentView();
-  if (v !== "settings") qrOpen = false;   /* never leave the key QR on screen */
+  if (v !== "settings"){ qrOpen = false; syncQr = false; }   /* never leave a QR with secrets on screen */
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.dataset.view === v));
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === v));
   stopSpeech(); micStop(true); closeSheet();
@@ -1080,7 +1253,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v3.9", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.0", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1155,15 +1328,45 @@ function keyLink(){ return APP_URL + "#" + (aiProv() === "gemini" ? "gk" : "ck")
 let qrOpen = false;
 /* opened from a scanned QR: ask, save, then wipe the key out of the address bar and history */
 function importKeyFromHash(h){
-  const m = h.match(/^(gk|ck)=(.+)$/); if (!m) return false;
+  if (!/^(gk|ck|sync)=/.test(h)) return false;
   history.replaceState(null, "", location.pathname + location.search + "#settings");
-  const k = decodeURIComponent(m[2]).trim(), gem = m[1] === "gk";
-  if (!/^[\w.\-]{20,}$/.test(k)) { toast("QR code 裡的 key 格式不對"); return true; }
-  if (confirm(`要把這把 ${gem ? "Gemini" : "Claude"} API key（…${k.slice(-4)}）存到這台裝置嗎？\n只在你自己掃描電腦上的 QR code 時才按「確定」。`)){
-    const c = aiConf(); c.provider = gem ? "gemini" : "claude"; c[gem ? "gkey" : "key"] = k; aiSaveConf(c); AI_KEY_SESSION = "";
-    setTimeout(() => toast("已存好 API key，AI 功能可以用了"), 300);
-  }
+  const q = {}; h.split("&").forEach(x => { const i = x.indexOf("="); if (i > 0) q[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1)).trim(); });
+  const gem = !!q.gk, k = q.gk || q.ck || "", keyOk = /^[\w.\-]{20,}$/.test(k), code = (q.sync || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!keyOk && code.length < 20){ toast("QR code 內容不完整"); return true; }
+  const what = [code.length >= 20 ? "加入雲端同步（這台的紀錄會和另一台合併）" : "", keyOk ? `存入 ${gem ? "Gemini" : "Claude"} API key（…${k.slice(-4)}）` : ""].filter(Boolean).join("\n・");
+  if (!confirm(`要在這台裝置：\n・${what}\n\n只在你自己掃描另一台的 QR code 時才按「確定」。`)) return true;
+  if (keyOk){ const c = aiConf(); c.provider = gem ? "gemini" : "claude"; c[gem ? "gkey" : "key"] = k; aiSaveConf(c); AI_KEY_SESSION = ""; }
+  if (code.length >= 20) setTimeout(() => joinSync(code), 50);
+  else setTimeout(() => toast("已存好 API key，AI 功能可以用了"), 300);
   return true;
+}
+let syncQr = false;
+function syncLink(){ const k = aiKey(); return APP_URL + "#sync=" + syncCode() + (k ? "&" + (aiProv() === "gemini" ? "gk" : "ck") + "=" + encodeURIComponent(k) : ""); }
+function syncCard(){
+  const code = syncCode();
+  if (!code) return `<div class="card"><h2>雲端同步（手機 ↔ 電腦）</h2>
+    <p class="small muted">開啟後，手機和電腦的成績、學習時間、句庫、複習進度會自動合併同步，在哪台練都算數。</p>
+    <button class="btn primary" id="syncNew">在這台開啟雲端同步</button>
+    <details><summary class="small">另一台已經開過了？輸入同步碼加入</summary>
+      <div class="field" style="margin-top:8px"><label for="syncIn">同步碼（在另一台的設定頁看得到）</label><input type="text" id="syncIn" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></div>
+      <button class="btn" id="syncJoin">加入</button>
+      <p class="small muted">更簡單：在另一台按「讓另一台加入」，用這台的相機掃 QR code。</p></details></div>`;
+  return `<div class="card"><h2>雲端同步（手機 ↔ 電腦）</h2>
+    <p class="small">狀態：<b>${mode === "fb" ? "已開啟" : "連線中或暫時離線（先存本機，連上後自動合併）"}</b></p>
+    <p class="small muted">同步碼：<code>${esc(fmtCode(code))}</code>。這組碼就像密碼，知道的人就能看到你的練習紀錄。</p>
+    <button class="btn" id="syncQrBtn">${syncQr ? "隱藏 QR code" : "📱 讓另一台加入（QR code）"}</button>
+    ${syncQr ? `<div class="fb" style="flex-direction:column;align-items:center;gap:10px">${qrSvg(syncLink())}
+      <p class="small">用另一台的<b>相機</b>掃描 → 打開連結 → 按「確定」。${aiKey() ? "API key 也會一起帶過去。" : ""}</p>
+      <p class="small muted">不要讓別人拍到這個 QR code。</p></div>` : ""}
+    <button class="btn small danger" id="syncOff">這台停止同步</button>
+    <p class="small muted">每台的語音、API key、設定各自保留，不會同步。</p></div>`;
+}
+async function joinSync(code){
+  code = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 20){ toast("同步碼不完整，請再確認"); return; }
+  setSyncCode(code); renderSettings();
+  if (await startSync()) toast("已加入雲端同步，兩台的紀錄已合併"); else toast("暫時連不上雲端，先存本機，之後會自動再試");
+  renderSettings();
 }
 function renderSettings(){
   const set = S.state.settings; const key = aiKey(); const conf = aiConf(); const gem = aiProv() === "gemini";
@@ -1218,6 +1421,7 @@ function renderSettings(){
       <p>key 只從你的瀏覽器直接送到 api.anthropic.com，不經過其他伺服器。公用電腦不要勾「記住」。</p>
       <p>大約花費：Opus 5.5 對話 20 來回約 US$0.3–0.5；Haiku 5.5 不到 US$0.03。</p></div></details>`}
   </div>
+  ${FIREBASE_CONFIG ? syncCard() : ""}
   <div class="card">
     <h2>備份與還原</h2>
     <div class="field"><label for="backupBox">把全部資料複製出來存好，或貼上備份來還原</label><textarea id="backupBox" placeholder="按「匯出」產生備份，或把之前的備份貼在這裡"></textarea></div>
@@ -1675,8 +1879,7 @@ async function aiTurn(){
     if (p.fix){ for (let i = AI.view.length - 1; i >= 0; i--) if (AI.view[i].who === "me"){ AI.view[i].fix = p.fix; break; } }
     AI.view.push({who:"ai", text:p.reply, hint:p.hint, showHint:false, show:!AI.hide});
     AI.busy = false; renderAI();
-    loopTok++; const tok = loopTok;
-    speakRaw(p.reply, null, () => { if (tok !== loopTok || !AI.hands || !AI.started || AI.busy || currentView() !== "talk" || TK.mode !== "ai") return; micStart("ai", onMicDone("ai")); });
+    aiSpeak(p.reply, () => { if (!AI.hands || !AI.started || AI.busy || currentView() !== "talk" || TK.mode !== "ai") return; micStart("ai", onMicDone("ai")); });
   } catch(e){
     AI.busy = false;
     const last = AI.msgs[AI.msgs.length - 1];
@@ -1736,6 +1939,7 @@ function renderAI(){
         ${AI.topic === "custom" ? `<div class="field"><label for="aiCustom">用英文描述情境（誰、在哪、要談什麼）</label><input type="text" id="aiCustom" value="${esc(AI.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHands" ${AI.hands ? "checked" : ""}> 免手動：AI 說完自動打開麥克風</label>
         ${aiProv() === "gemini" && canRec ? `<label class="row small"><input type="checkbox" id="aiEar" ${S.state.settings.ear !== false ? "checked" : ""}> Gemini 聽錄音（辨識較準）</label>` : ""}
+        ${aiProv() === "gemini" ? `<div class="field"><label for="aiVoiceSel">AI 的聲音</label><div class="row" style="flex-wrap:nowrap"><select id="aiVoiceSel" style="flex:1">${GVOICES.map(g => `<option value="${g[0]}"${gVoice() === g[0] ? " selected" : ""}>${g[1]}</option>`).join("")}</select><button class="btn small" id="aiVoiceTry">試聽</button></div><span class="small muted" id="aiVoiceSt"></span></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHide" ${AI.hide ? "checked" : ""}> 聽力模式：AI 的話先隱藏文字</label>
         ${!AI.started ? `<button class="btn primary" id="aiStartBtn">${AI.view.length ? "重新開始" : "開始對話"}：${esc(sc.zh)}</button>` : ""}`}
     </div>`;
@@ -1745,7 +1949,7 @@ function renderAI(){
       <div class="row between"><span class="label">${esc(sc.zh)}</span>${AI.started ? `<button class="btn small" id="aiEndBtn" ${AI.ending || AI.busy ? "disabled" : ""}>${AI.ending ? "產生回饋中…" : "結束並產生回饋"}</button>` : ""}</div>
       <div class="chat">${AI.view.map((v,i) => v.who === "ai"
         ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
-            <div class="tools"><button class="btn small soft" data-say="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
+            <div class="tools"><button class="btn small soft" data-gsay="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
             ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
         : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><s>${esc(v.fix.w)}</s><br><b>${esc(v.fix.r)}</b> <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
         ${AI.busy ? `<div class="typing">${aiProvName()} 正在${AI.view.length && AI.view[AI.view.length - 1].pending ? "聽你說的話並" : ""}回應…</div>` : ""}</div>
@@ -2114,6 +2318,7 @@ document.addEventListener("change", e => {
   if (id === "aiTopic"){ AI.topic = e.target.value; renderAI(); }
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
+  if (id === "aiVoiceSel"){ S.state.settings.gvoice = e.target.value; ttsOffUntil = 0; persist("state"); aiSpeak("Hi WJ, nice to meet you. This is how I sound."); }
   if (id === "aiEar"){ micStop(true); S.state.settings.ear = e.target.checked; persist("state"); toast(e.target.checked ? "改由 Gemini 聽你的錄音" : "改用瀏覽器即時辨識"); }
   if (id === "aiHide"){ AI.hide = e.target.checked; AI.view.forEach(v => { if (v.who === "ai") v.show = !AI.hide; }); renderAI(); }
   if (id === "aiModelSel"){ if (aiProv() === "gemini") c.gmodel = e.target.value; else c.model = e.target.value; aiSaveConf(c); toast("已改用 " + e.target.value); }
@@ -2156,6 +2361,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button, [data-go], #shText, [data-act], [data-term], [data-lq], [data-ra], [data-wt]");
   if (!b){ if (SHEET && !e.target.closest("#sheet")) closeSheet(); return; }
   const d = b.dataset || {};
+  if (d.gsay !== undefined){ aiSpeak(d.gsay); return; }
   if (d.say !== undefined){ play(d.say, d.rateSp ? parseFloat(d.rateSp) : null); return; }
   if (d.go){
     /* data-sub picks the sub-page inside the target tab */
@@ -2217,6 +2423,7 @@ document.addEventListener("click", e => {
   if (d.del){
     if (BK.armed !== d.del){ BK.armed = d.del; renderBank(); return; }
     S.custom.items = S.custom.items.filter(i => i.id !== d.del); delete S.state.srs[d.del]; BK.armed = null;
+    (S.custom.del || (S.custom.del = {}))[d.del] = Date.now();   /* so the other device deletes it too */
     persist("custom","state"); renderBank(); toast("已刪除"); return;
   }
   switch (b.id){
@@ -2311,6 +2518,11 @@ document.addEventListener("click", e => {
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "verCheck": checkUpdate(true); break;
+    case "aiVoiceTry": ttsOffUntil = 0; aiSpeak("Hi WJ, nice to meet you. This is how I sound."); break;
+    case "syncNew": joinSync(newSyncCode()); break;
+    case "syncJoin": joinSync(($("#syncIn") || {}).value); break;
+    case "syncQrBtn": syncQr = !syncQr; renderSettings(); break;
+    case "syncOff": if (confirm("這台停止同步？紀錄會留在這台，之後可以再用同步碼加入。")){ stopSync(); syncQr = false; renderSettings(); toast("這台已停止同步"); } break;
     case "qrToggle": qrOpen = !qrOpen; renderSettings(); if (qrOpen){ const q = $("#qrToggle"); if (q) q.scrollIntoView({block:"start", behavior:"smooth"}); } break;
     case "aiStartBtn": aiStart(); break;
     case "aiEndBtn": aiEnd(); break;
@@ -2367,16 +2579,19 @@ const TICK = 15; let lastAct = Date.now();
 ["pointerdown","keydown","scroll","touchstart","input"].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, {passive:true, capture:true}));
 function studying(){
   if (document.visibilityState !== "visible") return false;
-  let speaking = false; try { speaking = hasTTS && speechSynthesis.speaking; } catch(e){}
+  let speaking = !!curSrc; try { speaking = speaking || (hasTTS && speechSynthesis.speaking); } catch(e){}
   return speaking || MIC.on || Date.now() - lastAct < 90000;
 }
 const SKILL = {listen:"聽力", talk:"口說", read:"閱讀", write:"寫作", bank:"字庫"};
 setInterval(() => {
   if (!studying()) return;
-  const d = today(), v = currentView(); const t = S.log.time[d] || (S.log.time[d] = {all:0});
-  t.all += TICK; if (SKILL[v]) t[v] = (t[v] || 0) + TICK;
+  const d = today(), v = currentView();
+  /* count on this device's own counter; the shown total adds up all devices */
+  const mine = S.log.tdev[DEV] || (S.log.tdev[DEV] = {}); const x = mine[d] || (mine[d] = {all:0});
+  x.all += TICK; if (SKILL[v]) x[v] = (x[v] || 0) + TICK;
   /* keep about a year */
-  const keys = Object.keys(S.log.time); if (keys.length > 400) keys.sort().slice(0, keys.length - 400).forEach(k => delete S.log.time[k]);
+  const keys = Object.keys(mine); if (keys.length > 400) keys.sort().slice(0, keys.length - 400).forEach(k => delete mine[k]);
+  recomputeTime(); const t = S.log.time[d];
   persist("log");
   const el = document.getElementById("timeToday"); if (el) el.textContent = fmtMin(t.all);
 }, TICK * 1000);
@@ -2405,9 +2620,10 @@ function timeCard(){
 
 /* ================= BOOT ================= */
 loadLocal();
+if (!S.log.tdev[DEV] && !Object.keys(S.log.tdev).length) S.log.tdev[DEV] = {};
 show();
 function bootCloud(tries){ if (window.claude && typeof window.claude.use === "function") initCloud(); else if (tries > 0) setTimeout(() => bootCloud(tries-1), 500); else setSync("local"); }
-bootCloud(6);
+if (syncCode() && FIREBASE_CONFIG) startSync(); else bootCloud(6);
 </script>
 </body>
 </html>
