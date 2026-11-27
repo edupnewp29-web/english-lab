@@ -1016,11 +1016,13 @@ const VIEWS = ["home","listen","talk","read","write","bank","settings","scores"]
 const ALIAS = {practice:["listen"], vocab:["bank"], lesson:["talk"]};
 function currentView(){ const h = (location.hash || "").replace("#",""); if (ALIAS[h]) return ALIAS[h][0]; return VIEWS.includes(h) ? h : "home"; }
 function show(){
+  if (importKeyFromHash((location.hash || "").replace("#",""))){ /* hash is now #settings */ }
   const h = (location.hash || "").replace("#","");
   if (h === "lesson") TK.mode = "voice";
   if (h === "vocab") BK.mode = "cards";
   if (ALIAS[h]) history.replaceState(null, "", "#" + ALIAS[h][0]);
   const v = currentView();
+  if (v !== "settings") qrOpen = false;   /* never leave the key QR on screen */
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.dataset.view === v));
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === v));
   stopSpeech(); micStop(true); closeSheet();
@@ -1075,6 +1077,71 @@ function renderHome(){
   ${timeCard()}
   ${mistakes.length ? `<details class="card"><summary>最近被更正的句子（${mistakes.length}）</summary><div class="list">${mistakes.map(c => `<div class="item"><button class="btn icon small soft" data-say="${esc(c.r)}" aria-label="播放">▶</button><div><div class="en">${esc(c.r)}</div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</div></div><span></span></div>`).join("")}</div></details>` : ""}`;
 }
+/* ================= QR CODE (byte mode, ECC M, versions 1–10; port of Nayuki's reference algorithm) ================= */
+function qrMatrix(text){
+  const data = [...new TextEncoder().encode(text)];
+  const ECW = [0,10,16,26,18,24,16,18,22,22,26], NB = [0,1,1,1,2,2,4,4,4,5,5];
+  const rawMods = v => { let r = (16 * v + 128) * v + 64; if (v >= 2){ const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const cap = v => Math.floor(rawMods(v) / 8) - ECW[v] * NB[v];
+  let ver = 1; while (ver <= 10 && 4 + (ver <= 9 ? 8 : 16) + data.length * 8 > cap(ver) * 8) ver++;
+  if (ver > 10) throw new Error("QR text too long");
+  const bb = []; const put = (val, len) => { for (let i = len - 1; i >= 0; i--) bb.push((val >>> i) & 1); };
+  put(4, 4); put(data.length, ver <= 9 ? 8 : 16); data.forEach(b => put(b, 8));
+  const capBits = cap(ver) * 8; put(0, Math.min(4, capBits - bb.length)); put(0, (8 - bb.length % 8) % 8);
+  for (let p = 0xEC; bb.length < capBits; p ^= 0xEC ^ 0x11) put(p, 8);
+  const bytes = []; for (let i = 0; i < bb.length; i += 8){ let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bb[i + j]; bytes.push(b); }
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--){ z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; };
+  const ecl = ECW[ver], nb = NB[ver];
+  const div = Array(ecl - 1).fill(0).concat(1); let root = 1;
+  for (let i = 0; i < ecl; i++){ for (let j = 0; j < div.length; j++){ div[j] = mul(div[j], root); if (j + 1 < div.length) div[j] ^= div[j + 1]; } root = mul(root, 2); }
+  const rem = d => { const r = div.map(() => 0); for (const b of d){ const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => r[i] ^= mul(c, f)); } return r; };
+  const raw = Math.floor(rawMods(ver) / 8), nShort = nb - raw % nb, sLen = Math.floor(raw / nb), blocks = [];
+  for (let i = 0, k = 0; i < nb; i++){ const d = bytes.slice(k, k + sLen - ecl + (i < nShort ? 0 : 1)); k += d.length; const ec = rem(d); if (i < nShort) d.push(0); blocks.push(d.concat(ec)); }
+  const all = []; for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== sLen - ecl || j >= nShort) all.push(b[i]); });
+  const size = ver * 4 + 17, M = [...Array(size)].map(() => Array(size).fill(false)), F = [...Array(size)].map(() => Array(size).fill(false));
+  const set = (x, y, d) => { M[y][x] = d; F[y][x] = true; };
+  for (let i = 0; i < size; i++){ set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  const finder = (x, y) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++){ const d = Math.max(Math.abs(dx), Math.abs(dy)), xx = x + dx, yy = y + dy; if (xx >= 0 && xx < size && yy >= 0 && yy < size) set(xx, yy, d !== 2 && d !== 4); } };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+  if (ver > 1){ const n = Math.floor(ver / 7) + 2, step = Math.ceil((ver * 4 + 4) / (n * 2 - 2)) * 2, al = [6];
+    for (let p = size - 7; al.length < n; p -= step) al.splice(1, 0, p);
+    al.forEach((a, i) => al.forEach((b, j) => { if ((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)) return;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(a + dx, b + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); })); }
+  const fmt = mask => { const d = mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const bits = ((d << 10) | r) ^ 0x5412, g = i => ((bits >>> i) & 1) === 1;
+    for (let i = 0; i <= 5; i++) set(8, i, g(i)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+    for (let i = 0; i < 8; i++) set(size - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) set(8, size - 15 + i, g(i)); set(8, size - 8, true); };
+  fmt(0);   /* ECC level M has format bits 00; mask 0 */
+  if (ver >= 7){ let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const bits = (ver << 12) | r;
+    for (let i = 0; i < 18; i++){ const bit = ((bits >>> i) & 1) === 1, a = size - 11 + i % 3, b = Math.floor(i / 3); set(a, b, bit); set(b, a, bit); } }
+  let i = 0;
+  for (let right = size - 1; right >= 1; right -= 2){ if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++){ const x = right - j, y = ((right + 1) & 2) === 0 ? size - 1 - vert : vert;
+      if (!F[y][x] && i < all.length * 8){ M[y][x] = ((all[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; } } }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!F[y][x] && (x + y) % 2 === 0) M[y][x] = !M[y][x];
+  fmt(0);
+  return M;
+}
+function qrSvg(text){
+  const M = qrMatrix(text), n = M.length, q = 4; let d = "";
+  M.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x + q},${y + q}h1v1h-1z`; }));
+  return `<svg viewBox="0 0 ${n + q * 2} ${n + q * 2}" width="240" height="240" shape-rendering="crispEdges" style="background:#fff;border-radius:8px;display:block" role="img" aria-label="API key QR code"><path d="${d}" fill="#000"/></svg>`;
+}
+/* key transfer link: the key travels in the #fragment, which browsers never send to the server */
+const APP_URL = "https://edupnewp29-web.github.io/english-lab/";
+function keyLink(){ return APP_URL + "#" + (aiProv() === "gemini" ? "gk" : "ck") + "=" + encodeURIComponent(aiKey()); }
+let qrOpen = false;
+/* opened from a scanned QR: ask, save, then wipe the key out of the address bar and history */
+function importKeyFromHash(h){
+  const m = h.match(/^(gk|ck)=(.+)$/); if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search + "#settings");
+  const k = decodeURIComponent(m[2]).trim(), gem = m[1] === "gk";
+  if (!/^[\w.\-]{20,}$/.test(k)) { toast("QR code 裡的 key 格式不對"); return true; }
+  if (confirm(`要把這把 ${gem ? "Gemini" : "Claude"} API key（…${k.slice(-4)}）存到這台裝置嗎？\n只在你自己掃描電腦上的 QR code 時才按「確定」。`)){
+    const c = aiConf(); c.provider = gem ? "gemini" : "claude"; c[gem ? "gkey" : "key"] = k; aiSaveConf(c); AI_KEY_SESSION = "";
+    setTimeout(() => toast("已存好 API key，AI 功能可以用了"), 300);
+  }
+  return true;
+}
 function renderSettings(){
   const set = S.state.settings; const key = aiKey(); const conf = aiConf(); const gem = aiProv() === "gemini";
   $("#v-settings").innerHTML = `
@@ -1111,7 +1178,11 @@ function renderSettings(){
     ${!key ? `<div class="field"><label for="aiKeyIn">${gem ? "Gemini" : "Anthropic"} API key</label><input type="password" id="aiKeyIn" autocomplete="off" placeholder="${gem ? "AIza... 或 AQ...（貼上整串）" : "sk-ant-..."}"></div>
       <label class="row small"><input type="checkbox" id="aiRemember" checked> 記住在這台裝置（不會進備份或雲端同步）</label>
       <button class="btn primary" id="aiKeySave">儲存</button>`
-    : `<div class="row between"><span class="small">${aiProvName()} API key：…${esc(key.slice(-4))}${conf[gem ? "gkey" : "key"] ? "（已記住）" : "（只在這次開啟有效）"}</span><button class="btn small danger" id="aiKeyClear">移除</button></div>`}
+    : `<div class="row between"><span class="small">${aiProvName()} API key：…${esc(key.slice(-4))}${conf[gem ? "gkey" : "key"] ? "（已記住）" : "（只在這次開啟有效）"}</span><button class="btn small danger" id="aiKeyClear">移除</button></div>
+      <button class="btn small" id="qrToggle">${qrOpen ? "隱藏 QR code" : "📱 傳到手機（QR code）"}</button>
+      ${qrOpen ? `<div class="fb" style="flex-direction:column;align-items:center;gap:10px">${qrSvg(keyLink())}
+        <p class="small">用手機<b>相機</b>掃描 → 打開連結 → 按「確定」，手機就會存好這把 key。</p>
+        <p class="small muted">QR code 裡就是你的 key，不要讓別人拍到；用完按「隱藏」。key 只放在網址 # 後面，不會傳到任何伺服器。</p></div>` : ""}`}
     <div class="field"><label for="aiModelSel">模型</label><select id="aiModelSel">${aiModels().map(m => `<option value="${m[0]}"${aiModel() === m[0] ? " selected" : ""}>${m[1]}</option>`).join("")}</select></div>
     ${gem ? `<details${key ? "" : " open"}><summary class="small">怎麼申請免費的 Gemini key？（約 2 分鐘）</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
       <p>1. 用瀏覽器打開 <b>aistudio.google.com</b>，用 Google 帳號登入（第一次會要你同意使用條款）。</p>
@@ -2209,6 +2280,7 @@ document.addEventListener("click", e => {
       const c = aiConf(); c.provider = aiProv(); if ($("#aiRemember").checked){ c[f] = k; aiSaveConf(c); AI_KEY_SESSION = ""; } else { delete c[f]; aiSaveConf(c); AI_KEY_SESSION = k; }
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
+    case "qrToggle": qrOpen = !qrOpen; renderSettings(); if (qrOpen){ const q = $("#qrToggle"); if (q) q.scrollIntoView({block:"start", behavior:"smooth"}); } break;
     case "aiStartBtn": aiStart(); break;
     case "aiEndBtn": aiEnd(); break;
   }
