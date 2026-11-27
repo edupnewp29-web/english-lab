@@ -1300,7 +1300,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.4", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.5", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1896,6 +1896,16 @@ async function callGemini(system, messages, maxTokens, opts){
   throw new Error("Gemini 目前忙碌，試了 " + chain.length + " 個模型都失敗，請過幾分鐘再試。Google 的訊息：" + (last ? last.m : "（無）"));
 }
 const AI_ROLES = {intro:"another engineer WJ just met during a coffee break at the conference", customer:"a customer engineer reviewing WJ's simulation results", disagree:"a project manager who wants to cut corners and disagrees with WJ", qa:"an audience member asking tough technical questions after WJ's talk", interview:"the hiring manager interviewing WJ for a senior TCAD role", teach:"a new engineer on WJ's team who keeps asking questions", smalltalk:"a friendly colleague from another company", vendor:"an EDA vendor's sales engineer", travel:"hotel, restaurant or airport staff", free:"a friendly native English speaker who is curious about WJ's work and life"};
+/* the other person's attitude, combinable with any scenario */
+const AI_MOODS = {
+  friendly:["😊 友善","Be warm and encouraging. Show interest, react positively, and make it easy for WJ to keep talking."],
+  neutral:["💼 中立專業","Be neutral and professional, like a typical colleague or business contact."],
+  skeptical:["🧐 質疑挑剔","Be skeptical and detail-oriented. Question WJ's claims, ask for data, numbers, evidence and assumptions, and keep probing until the answer is convincing."],
+  impatient:["😤 不耐煩、趕時間","Be impatient and short on time. Interrupt rambling answers, ask WJ to get to the point, and expect short, clear answers with the conclusion first."],
+  opposed:["🙅 反對立場","Disagree with WJ's position or proposal. Give counter-arguments and concerns politely but firmly, and only change your mind if WJ makes a strong case or offers a good compromise."],
+  cold:["😐 冷淡難聊","Be reserved and give short, low-energy answers without asking many questions back, so WJ has to lead the conversation and find topics."]
+};
+function aiMood(){ const m = S.state.settings.aimood; return AI_MOODS[m] ? m : "neutral"; }
 const AI = {topic:"customer", custom:"", level:"B2", hide:false, hands:true, msgs:[], view:[], busy:false, err:"", started:false, ending:false, parsed:null, draft:""};
 function aiScenario(){
   if (AI.topic === "custom") return {zh: AI.custom || "自訂主題", en: AI.custom || "a work conversation", role: "the other person in this scenario"};
@@ -1932,6 +1942,7 @@ function aiSystem(){
 
 Scenario: ${sc.en}
 Your role: ${sc.role}. Stay in character and keep it realistic.
+Your attitude: ${AI_MOODS[aiMood()][1]} Keep this attitude for the whole conversation, while still sounding like a real person.
 WJ's level: ${lvl}.
 Use ${S.state.settings.accent === "en-GB" ? "British" : "American"} English.
 
@@ -2046,6 +2057,7 @@ function renderAI(){
         <p class="small muted">沒有 API key？可以用 <button class="btn small" data-tmode="voice">Voice 課</button>：複製 prompt 到 Claude App 的 voice mode 上課，課後把回饋貼回來。</p>`
       : `<div class="grid2">
           <div class="field"><label for="aiTopic">情境</label><select id="aiTopic">${TOPICS.map(x => `<option value="${x.id}"${AI.topic === x.id ? " selected" : ""}>${x.zh}</option>`).join("")}<option value="free"${AI.topic === "free" ? " selected" : ""}>自由聊天</option><option value="custom"${AI.topic === "custom" ? " selected" : ""}>自訂情境…</option></select></div>
+          <div class="field"><label for="aiMood">對方態度</label><select id="aiMood">${Object.entries(AI_MOODS).map(([k, v]) => `<option value="${k}"${aiMood() === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
           <div class="field"><label for="aiLevel">程度</label><select id="aiLevel">${["B1","B2","C1"].map(l => `<option${AI.level === l ? " selected" : ""}>${l}</option>`).join("")}</select></div>
         </div>
         ${AI.topic === "custom" ? `<div class="field"><label for="aiCustom">用英文描述情境（誰、在哪、要談什麼）</label><input type="text" id="aiCustom" value="${esc(AI.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
@@ -2059,7 +2071,7 @@ function renderAI(){
   let chat = "";
   if (key && (AI.started || AI.view.length)){
     chat = `<div class="card focus">
-      <div class="row between"><span class="label">${esc(sc.zh)}</span>${AI.started ? `<button class="btn small" id="aiEndBtn" ${AI.ending || AI.busy ? "disabled" : ""}>${AI.ending ? "產生回饋中…" : "結束並產生回饋"}</button>` : ""}</div>
+      <div class="row between"><span class="label">${esc(sc.zh)} · ${AI_MOODS[aiMood()][0]}</span>${AI.started ? `<button class="btn small" id="aiEndBtn" ${AI.ending || AI.busy ? "disabled" : ""}>${AI.ending ? "產生回饋中…" : "結束並產生回饋"}</button>` : ""}</div>
       <div class="chat">${AI.view.map((v,i) => v.who === "ai"
         ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
             <div class="tools"><button class="btn small soft" data-gsay="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
@@ -2429,6 +2441,7 @@ function renderLesson(){
 document.addEventListener("change", e => {
   const id = e.target.id; const c = aiConf();
   if (id === "aiTopic"){ AI.topic = e.target.value; renderAI(); }
+  if (id === "aiMood"){ S.state.settings.aimood = e.target.value; persist("state"); if (AI.started) toast("新的態度會在下一句開始生效"); }
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
   if (id === "aiThink"){ S.state.settings.gthink = e.target.checked; persist("state"); toast(e.target.checked ? "已開啟深度思考：較仔細、較慢" : "已關閉深度思考：回應較快"); }
