@@ -690,7 +690,14 @@ async function initCloud(){
    as a JSON string. Every write is a transaction that MERGES local and cloud data, so practice done on
    either device is never lost: logs are unioned, SRS keeps the latest review, study time is per device.
    Settings, the voice and the API key stay per device. */
-const FIREBASE_CONFIG = null;   /* filled in once the english-lab Firebase project exists */
+const FIREBASE_CONFIG = {   /* Firebase project english-lab-a93d4 (public web config; access is guarded by the Firestore rules + sync code) */
+  apiKey: "AIzaSyDbVoS8qzHzUSpn1WRuCyPNWyBLN98ab3Y",
+  authDomain: "english-lab-a93d4.firebaseapp.com",
+  projectId: "english-lab-a93d4",
+  storageBucket: "english-lab-a93d4.firebasestorage.app",
+  messagingSenderId: "889948331816",
+  appId: "1:889948331816:web:2040710be0c8b6070cfa1d"
+};
 const DEV = (() => { try { let d = localStorage.getItem("wj-english-lab-dev"); if (!d){ d = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); localStorage.setItem("wj-english-lab-dev", d); } return d; } catch(e){ return "d-nostorage"; } })();
 const SYNC_K = "wj-english-lab-sync";
 function syncCode(){ try { return (JSON.parse(localStorage.getItem(SYNC_K) || "{}") || {}).code || ""; } catch(e){ return ""; } }
@@ -1253,7 +1260,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.0", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.1", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
