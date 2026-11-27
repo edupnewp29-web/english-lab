@@ -202,6 +202,7 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
   <section class="view" id="v-write" data-view="write"></section>
   <section class="view" id="v-bank" data-view="bank"></section>
   <section class="view" id="v-settings" data-view="settings"></section>
+  <section class="view" id="v-scores" data-view="scores"></section>
 </main>
 
 <nav class="tabs" aria-label="主選單"><div class="in">
@@ -552,9 +553,10 @@ VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],z
 
 /* ================= STATE & STORAGE ================= */
 function defaults(){ return {
-  state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5},newToday:{d:"",phrase:0,vocab:0}},
+  state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5,auto:true},newToday:{d:"",phrase:0,vocab:0},
+    lv:{listen:{lv:2,since:0},speak:{lv:2,since:0},read:{lv:2,since:0},write:{lv:2,since:0},vocab:{lv:2,since:0}}},
   custom:{items:[], articles:[]},
-  log:{lessons:[], speak:[], done:{}, write:[], time:{}}
+  log:{lessons:[], speak:[], done:{}, write:[], time:{}, score:[]}
 };}
 let S = defaults();
 const LS_KEY = "wj-english-lab-v1";
@@ -568,19 +570,64 @@ function merge(j){
     S.state.settings = Object.assign(defaults().state.settings, st.settings || {});
     S.state.streak = Object.assign(defaults().state.streak, st.streak || {});
     S.state.newToday = Object.assign(defaults().state.newToday, st.newToday || {});
+    S.state.lv = Object.assign(defaults().state.lv, st.lv || {});
     if (!S.state.srs || typeof S.state.srs !== "object") S.state.srs = {};
   }
   if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : []};
   if (j.log && typeof j.log === "object"){
     S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : [],
       done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : [],
-      time: j.log.time && typeof j.log.time === "object" && !Array.isArray(j.log.time) ? clone(j.log.time) : {}};
+      time: j.log.time && typeof j.log.time === "object" && !Array.isArray(j.log.time) ? clone(j.log.time) : {},
+      score: Array.isArray(j.log.score) ? clone(j.log.score) : []};
   }
 }
 /* finished reading / listening exercises: done[id] = {d, s (score 0-1)} */
 function markDone(id, score){ S.log.done[id] = {d: today(), s: score}; bumpStreak(); persist("log","state"); }
 function doneToday(prefix){ return Object.keys(S.log.done).some(k => k.startsWith(prefix) && S.log.done[k].d === today()); }
 function logWrite(rec){ S.log.write.push(Object.assign({d: today(), t: Date.now()}, rec)); if (S.log.write.length > 300) S.log.write = S.log.write.slice(-300); bumpStreak(); persist("log","state"); }
+/* ================= SCORES & LEVELS =================
+   Every exercise gives a 0-100 score for one skill. Each skill has a level 1-5.
+   Level up: >= 6 attempts at this level and the last 6 average >= 85. Level down: >= 4 attempts and the last 4 average < 50. */
+const SKN = {listen:"聽力", speak:"口說", read:"閱讀", write:"寫作", vocab:"字彙"};
+const LV_NAME = ["入門","基礎","中級","中高","進階"], LV_CEFR = ["A2","B1","B2","B2+","C1"];
+const LV_RATE = [0.75, 0.85, 0.95, 1.05, 1.15];
+const UP_N = 6, UP_AVG = 85, DOWN_N = 4, DOWN_AVG = 50;
+function lvOf(sk){ return (S.state.lv[sk] || {lv:2}).lv; }
+function auto(){ return S.state.settings.auto !== false; }
+/* level used for difficulty: the skill level when auto is on, otherwise fixed at Lv2-3 behaviour */
+function dl(sk){ return auto() ? lvOf(sk) : 2; }
+function cefr(sk){ return ["B1","B1","B2","C1","C1"][lvOf(sk) - 1]; }
+const avgOf = a => a.length ? a.reduce((x,y) => x + y, 0) / a.length : 0;
+function scoresAtLevel(sk){ const L = S.state.lv[sk]; return S.log.score.filter(r => r.sk === sk && r.lv === L.lv && r.t > (L.since || 0)).map(r => r.v); }
+function addScore(sk, ex, v){
+  v = Math.max(0, Math.min(100, Math.round(v)));
+  const L = S.state.lv[sk] || (S.state.lv[sk] = {lv:2, since:0});
+  S.log.score.push({d: today(), t: Date.now(), sk, ex, v, lv: L.lv});
+  if (S.log.score.length > 3000) S.log.score = S.log.score.slice(-3000);
+  if (auto()){
+    const cur = scoresAtLevel(sk);
+    if (cur.length >= UP_N && avgOf(cur.slice(-UP_N)) >= UP_AVG && L.lv < 5){ L.lv++; L.since = Date.now(); setTimeout(() => toast(`🎉 ${SKN[sk]}升到 Lv${L.lv}（${LV_NAME[L.lv-1]}），難度提高了`), 900); }
+    else if (cur.length >= DOWN_N && avgOf(cur.slice(-DOWN_N)) < DOWN_AVG && L.lv > 1){ L.lv--; L.since = Date.now(); setTimeout(() => toast(`${SKN[sk]}調整到 Lv${L.lv}，先把這一級練穩`), 900); }
+  }
+  bumpStreak(); persist("log","state");
+  return v;
+}
+/* ability index 0-100: each level is worth 20, recent performance at that level adds up to 20 */
+function skillStat(sk){
+  const all = S.log.score.filter(r => r.sk === sk); const last = all.slice(-10).map(r => r.v);
+  const lv = lvOf(sk); const avg = Math.round(avgOf(last));
+  const prev = all.slice(-20, -10).map(r => r.v);
+  return {lv, avg, n: all.length, best: all.length ? Math.max(...all.map(r => r.v)) : 0, idx: all.length ? Math.round((lv - 1) * 20 + avgOf(last) * 0.2) : 0,
+    trend: prev.length >= 3 && last.length ? Math.round(avgOf(last) - avgOf(prev)) : null, cur: scoresAtLevel(sk)};
+}
+function overallIdx(){ const st = Object.keys(SKN).map(skillStat).filter(x => x.n); return st.length ? Math.round(avgOf(st.map(x => x.idx))) : 0; }
+/* a fluency score for a spoken answer: length vs target, speed, fillers */
+function fluencyScore(st, target){
+  const len = Math.min(1, st.words / target);
+  if (!st.wpm) return 100 * (0.7 * len + 0.3 * Math.max(0, 1 - st.fill / 5));
+  const sp = st.wpm >= 120 && st.wpm <= 170 ? 1 : st.wpm < 120 ? Math.max(0, (st.wpm - 60) / 60) : Math.max(0, 1 - (st.wpm - 170) / 60);
+  return 100 * (0.4 * len + 0.4 * sp + 0.2 * Math.max(0, 1 - st.fill / 5));
+}
 /* one record per speaking attempt (quick response, role-play turn, AI turn, read-aloud) */
 function logSpeak(rec){ S.log.speak.push(Object.assign({d: today(), t: Date.now()}, rec)); if (S.log.speak.length > 500) S.log.speak = S.log.speak.slice(-500); bumpStreak(); persist("log","state"); }
 function loadLocal(){ try { const j = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (j) merge(j); } catch(e){} }
@@ -686,7 +733,7 @@ function speakRaw(text, rate, onend, voice){
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = S.state.settings.accent; const v = voice || pickVoice(); if (v){ u.voice = v; u.lang = v.lang; }
-    const r = rate || S.state.settings.rate; u.rate = r;
+    const r = rate || baseRate(); u.rate = r;
     if (onend){
       /* some Android/Chrome builds never fire onend: fall back to an estimated duration */
       let fired = false; const fin = () => { if (fired) return; fired = true; clearTimeout(guard); onend(); };
@@ -698,6 +745,8 @@ function speakRaw(text, rate, onend, voice){
   } catch(e){ toast("語音播放失敗"); if (onend) onend(); }
 }
 function play(text, rate){ loopTok++; speakRaw(text, rate); }
+/* normal speed: follows the level of the skill being practised (auto difficulty), else the setting */
+function baseRate(){ if (!auto()) return S.state.settings.rate; const v = currentView(); const sk = v === "listen" ? "listen" : v === "talk" ? "speak" : v === "read" ? "read" : null; return sk ? LV_RATE[lvOf(sk) - 1] : S.state.settings.rate; }
 /* a second, different English voice for the other speaker in a dialogue (null if the device has only one) */
 function secondVoice(){ const a = pickVoice(); const en = englishVoices().filter(v => !a || v.name !== a.name); return en.find(v => vnorm(v) === S.state.settings.accent) || en[0] || null; }
 /* play several lines in a row; onLine(i) fires as each starts, onDone at the end */
@@ -826,7 +875,7 @@ function status(item){
 function dueList(kind){ const now = Date.now(); return allItems().filter(i => i.kind === kind && S.state.srs[i.id] && S.state.srs[i.id].due <= now).sort((a,b) => S.state.srs[a.id].due - S.state.srs[b.id].due); }
 function newList(kind){
   resetNewToday();
-  const limit = kind === "phrase" ? S.state.settings.newPhrase : S.state.settings.newVocab;
+  const limit = auto() ? (kind === "phrase" ? [4,6,8,10,12][lvOf("listen") - 1] : [3,4,5,7,9][lvOf("vocab") - 1]) : (kind === "phrase" ? S.state.settings.newPhrase : S.state.settings.newVocab);
   const left = Math.max(0, limit - (S.state.newToday[kind] || 0));
   const fresh = allItems().filter(i => i.kind === kind && !S.state.srs[i.id]);
   fresh.sort((a,b) => (b.id[0] === "c") - (a.id[0] === "c"));
@@ -881,7 +930,7 @@ function align(target, input){
 }
 
 /* ================= ROUTING ================= */
-const VIEWS = ["home","listen","talk","read","write","bank","settings"];
+const VIEWS = ["home","listen","talk","read","write","bank","settings","scores"];
 /* old links keep working */
 const ALIAS = {practice:["listen"], vocab:["bank"], lesson:["talk"]};
 function currentView(){ const h = (location.hash || "").replace("#",""); if (ALIAS[h]) return ALIAS[h][0]; return VIEWS.includes(h) ? h : "home"; }
@@ -901,6 +950,7 @@ function show(){
   if (v === "write") renderWrite();
   if (v === "bank") renderBankPage();
   if (v === "settings") renderSettings();
+  if (v === "scores") renderScores();
   window.scrollTo(0,0);
 }
 window.addEventListener("hashchange", show);
@@ -940,6 +990,7 @@ function renderHome(){
     <div><b>${sp.length}</b><span>今天開口</span></div>
     <div><b>${Math.round(((S.log.time[today()] || {}).all || 0) / 60)}</b><span>今天分鐘</span></div>
   </div></div>
+  ${scoreCard()}
   ${timeCard()}
   ${mistakes.length ? `<details class="card"><summary>最近被更正的句子（${mistakes.length}）</summary><div class="list">${mistakes.map(c => `<div class="item"><button class="btn icon small soft" data-say="${esc(c.r)}" aria-label="播放">▶</button><div><div class="en">${esc(c.r)}</div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</div></div><span></span></div>`).join("")}</div></details>` : ""}`;
 }
@@ -949,6 +1000,8 @@ function renderSettings(){
   <a class="btn small back" href="#home">← 回今日</a>
   <div class="card">
     <h2>語音與每日份量</h2>
+    <label class="row small"><input type="checkbox" id="setAuto" ${auto() ? "checked" : ""}> <b>依成績自動調整難度</b>（語速、每日新句數、提示多寡會跟著等級變）</label>
+    ${auto() ? `<p class="small muted">自動模式下，下面的「預設語速」和「每日新句／新字彙數」不會使用，改由各技能等級決定。</p>` : ""}
     <div class="grid2">
       <div class="field"><label for="setRate">預設語速</label><select id="setRate">${[0.7,0.85,1].map(r => `<option value="${r}"${set.rate == r ? " selected" : ""}>${r}×</option>`).join("")}</select></div>
       <div class="field"><label for="setAccent">口音</label><select id="setAccent"><option value="en-US"${set.accent === "en-US" ? " selected" : ""}>美式 en-US</option><option value="en-GB"${set.accent === "en-GB" ? " selected" : ""}>英式 en-GB</option></select></div>
@@ -989,6 +1042,7 @@ function renderSettings(){
 }
 document.addEventListener("change", e => {
   const id = e.target.id; const set = S.state.settings;
+  if (id === "setAuto"){ S.state.settings.auto = e.target.checked; persist("state"); renderSettings(); toast(e.target.checked ? "已開啟自動難度" : "已關閉自動難度，改用你的設定"); }
   if (id === "setRate"){ set.rate = parseFloat(e.target.value); persist("state"); }
   if (id === "setAccent"){ set.accent = e.target.value; persist("state"); const sel = $("#setVoice"); if (sel) sel.innerHTML = voiceOptions(); }
   if (id === "setVoice"){ setVoicePref(e.target.value); const v = pickVoice(); const vi = $("#voiceInfo"); if (vi) vi.textContent = v ? "目前語音：" + v.name : ""; if (v) play("Hi WJ, this is how I sound now."); }
@@ -1048,7 +1102,7 @@ function renderPractice(){
     ${PR.mode === "dict" ? `<p class="small muted">聽一句、打出來。按 Enter 檢查，數字鍵 1–4 評分。</p>` : `<p class="small muted">播放 → 跟著唸（「跟讀 ×3」會留停頓）→ 按 🎤 唸一次看清不清楚。</p>`}
     <div class="chips">${srcChips.map(c => `<button class="chip${PR.src === c[0] ? " on" : ""}" data-psrc="${c[0]}">${c[1]}</button>`).join("")}</div>
     ${PR.mode === "shadow" ? `<label class="row small"><input type="checkbox" id="shHide" ${PR.hide ? "checked" : ""}> 盲跟讀：先隱藏文字，只靠聽</label>` : ""}
-    <div class="row between small muted"><span>${item ? `第 ${PR.idx+1} / ${PR.total} 句` : ""}</span><span>語速 ${S.state.settings.rate}×</span></div>
+    <div class="row between small muted"><span>${item ? `第 ${PR.idx+1} / ${PR.total} 句` : ""}</span><span>${PR.mode === "dict" ? "聽力" : "口說"} Lv${lvOf(PR.mode === "dict" ? "listen" : "speak")} · 語速 ${baseRate()}×</span></div>
     <div class="progress"><i style="width:${pct}%"></i></div>
     ${body}`;
   const ta = $("#dictInput"); if (ta && !PR.checked) ta.addEventListener("input", () => { PR.typed = ta.value; });
@@ -1179,15 +1233,18 @@ function speakSummary(){
 function onMicDone(ctx){ return (text, ms) => { if (!String(text).trim()){ toast("沒有聽到內容，再說一次，或直接打字"); return; } submitAnswer(ctx, text, ms); }; }
 function submitAnswer(ctx, text, ms){
   text = String(text).trim(); if (!text) return;
-  if (ctx === "qr"){ const q = qrCur(); const st = speechStats(text, ms); QR.res = {text, st, ai:null}; QR.phase = "done"; clearInterval(QR.cdT); logSpeak({k:"qr", id:q.id, w:st.words, wpm:st.wpm, f:st.fill}); renderQR(); }
+  if (ctx === "qr"){ const q = qrCur(); const st = speechStats(text, ms); const target = QR_TARGET[dl("speak") - 1];
+    QR.res = {text, st, ai:null, target, score: addScore("speak", "快問快答", fluencyScore(st, target))}; QR.phase = "done"; clearInterval(QR.cdT); logSpeak({k:"qr", id:q.id, w:st.words, wpm:st.wpm, f:st.fill}); renderQR(); }
   else if (ctx === "rp"){ const t = rpScript().turns[RP.turn]; const st = speechStats(text, ms); const kws = kwCheck(t[3], text);
     RP.res = {text, st, kws, cov: kws.filter(k => k.hit).length / kws.length}; RP.scores[RP.turn] = RP.res.cov;
+    RP.res.score = addScore("speak", "情境對練", st.wpm ? RP.res.cov * 70 + fluencyScore(st, Math.max(6, wordCount(t[2]) * 0.7)) * 0.3 : RP.res.cov * 100);
     logSpeak({k:"rp", id:rpScript().id + "-" + RP.turn, w:st.words, wpm:st.wpm, f:st.fill, cov:RP.res.cov}); renderRP(); }
-  else if (ctx === "read"){ const it = PR.queue[PR.idx]; if (!it) return; const r = align(it.en, text); PR.read = {id:it.id, acc:r.acc, ops:r.ops}; logSpeak({k:"read", id:it.id, acc:Math.round(r.acc*100)/100}); renderPractice(); }
+  else if (ctx === "read"){ const it = PR.queue[PR.idx]; if (!it) return; const r = align(it.en, text); PR.read = {id:it.id, acc:r.acc, ops:r.ops}; addScore("speak", "跟讀", r.acc * 100); logSpeak({k:"read", id:it.id, acc:Math.round(r.acc*100)/100}); renderPractice(); }
   else if (ctx === "ai"){ const st = speechStats(text, ms); if (ms) logSpeak({k:"ai", w:st.words, wpm:st.wpm, f:st.fill}); else logSpeak({k:"ai", w:st.words}); aiSend(text); }
 }
 
 /* ---------- 快問快答 ---------- */
+const QR_TARGET = [15, 25, 35, 45, 55], QR_THINK = [8, 6, 5, 4, 3];
 const QR = {cat:"all", order:[], idx:0, phase:"ask", res:null, showQ:false, showHint:false, cdT:null, aiBusy:false};
 function qrStart(){ QR.order = shuffle(QA.filter(q => QR.cat === "all" || q.cat === QR.cat)); QR.idx = 0; qrReset(); }
 function qrReset(){ QR.phase = "ask"; QR.res = null; QR.showQ = false; QR.showHint = false; clearInterval(QR.cdT); }
@@ -1197,7 +1254,7 @@ function qrAsk(){
   loopTok++; const tok = loopTok;
   speakRaw(q.q, null, () => {
     if (tok !== loopTok || QR.phase !== "ask") return;
-    let n = 5;
+    let n = QR_THINK[dl("speak") - 1];
     const tick = () => { const el = $("#qrCd");
       if (tok !== loopTok || QR.phase !== "ask" || MIC.on){ clearInterval(QR.cdT); if (el) el.textContent = ""; return; }
       if (n <= 0){ clearInterval(QR.cdT); if (el) el.textContent = "開口！"; if (hasSTT) micStart("qr", onMicDone("qr")); return; }
@@ -1212,6 +1269,7 @@ function renderQR(){
   if (QR.phase === "done" && r){
     const st = r.st;
     res = `<div class="field"><span class="label">你的回答</span><p>${esc(r.text)}</p></div>
+      <div class="row between"><span class="acc">${r.score} 分</span><span class="small muted">口說 Lv${lvOf("speak")} · 目標 ${r.target}+ 字、130–160 WPM</span></div>
       <div class="metrics"><div><b>${st.secs || "—"}</b><span>秒</span></div><div><b>${st.words}</b><span>字數</span></div><div><b>${st.wpm || "—"}</b><span>WPM</span></div><div><b>${st.fill}</b><span>um / uh</span></div></div>
       ${statsTips(st).map(t => `<div class="fb">${esc(t)}</div>`).join("")}
       ${r.ai ? `<div class="fb good"><span class="label">AI 修改版</span><span>${esc(r.ai.better)}</span>${r.ai.notes.map(n => `<span class="small">· ${esc(n)}</span>`).join("")}<div class="row"><button class="btn small soft" data-say="${esc(r.ai.better)}">▶ 聽修改版</button><button class="btn small" id="qrSaveAi">加入句庫</button></div></div>`
@@ -1225,10 +1283,10 @@ function renderQR(){
     <div class="chips">${Object.keys(QA_CATS).map(k => `<button class="chip${QR.cat === k ? " on" : ""}" data-qcat="${k}">${QA_CATS[k]}</button>`).join("")}</div>
     <div class="card focus">
       <div class="row between"><span class="label">快問快答 · ${QR.idx+1}/${QR.order.length} · ${QA_CATS[q.cat]}</span><span class="countdown" id="qrCd"></span></div>
-      <p class="small muted">像真的被問到一樣：先只用聽的，聽完 5 秒後麥克風會自動打開，直接開口回答（30–60 秒）。</p>
+      <p class="small muted">先只用聽的，聽完 ${QR_THINK[dl("speak") - 1]} 秒後麥克風自動打開，回答至少 ${QR_TARGET[dl("speak") - 1]} 字。</p>
       <div class="row"><button class="btn primary" id="qrAsk">▶ 聽問題</button><button class="btn" data-say="${esc(q.q)}" data-rate-sp="0.7">慢速</button></div>
       <div class="${QR.showQ || QR.phase === "done" ? "" : "blur"}" data-act="qrShowQ" title="點一下顯示題目"><div class="sentence">${esc(q.q)}</div></div>
-      ${QR.showHint || QR.phase === "done" ? `<div class="fb"><span><b>可以講：</b>${esc(q.hint)}</span></div>` : `<button class="btn small soft" id="qrHint">卡住了？看要講哪些點</button>`}
+      ${QR.showHint || QR.phase === "done" ? `<div class="fb"><span><b>可以講：</b>${esc(q.hint)}</span></div>` : dl("speak") >= 4 ? `<span class="small muted">Lv4 起不提供提示</span>` : `<button class="btn small soft" id="qrHint">卡住了？看要講哪些點</button>`}
       ${QR.phase === "ask" ? answerBox("qr", "說完按「說完了」；不方便出聲時也可以打字") : res}
     </div>
     ${speakSummary()}`;
@@ -1249,7 +1307,9 @@ Write 1 to 3 NOTE lines.`, [{role:"user", content:`Question: ${q.q}\nMy spoken a
 }
 
 /* ---------- 情境對練 ---------- */
-const RP = {sid:SCRIPTS[0].id, turn:0, res:null, scores:[], done:false, hideP:false, showP:false, showKw:false, played:-1};
+const RP = {sid:SCRIPTS[0].id, turn:0, res:null, scores:[], done:false, hideP:null, showP:false, showKw:false, played:-1};
+/* partner text hidden by default from speaking Lv3 unless the user chose otherwise */
+function rpHide(){ return RP.hideP === null ? dl("speak") >= 3 : RP.hideP; }
 function rpScript(){ return SCRIPTS.find(s => s.id === RP.sid) || SCRIPTS[0]; }
 function rpReset(sid){ if (sid) RP.sid = sid; RP.turn = 0; RP.res = null; RP.scores = []; RP.done = false; RP.showP = false; RP.showKw = false; RP.played = -1; }
 function renderRP(){
@@ -1262,16 +1322,17 @@ function renderRP(){
       <div class="row" style="justify-content:center"><button class="btn" id="rpAgain">再練一次</button><button class="btn primary" data-rps="${nx.id}">下一個：${esc(nx.zh)}</button></div>
       ${aiKey() ? `<button class="btn soft" data-tmode="ai">用 AI 自由對話再練這個主題</button>` : ""}</div>`;
   } else {
-    const r = RP.res; const hidden = RP.hideP && !RP.showP && !r;
+    const r = RP.res; const hidden = rpHide() && !RP.showP && !r;
     card = `<div class="card focus">
       <div class="row between"><span class="label">${esc(s.zh)} · ${RP.turn+1}/${s.turns.length}</span><span class="small muted">對方：${esc(s.role)}</span></div>
       <div class="chat"><div class="bub ai"><div class="${hidden ? "blur" : ""}" data-act="rpShowP" title="點一下顯示"><span class="sentence" style="font-size:1.05rem">${esc(t[0])}</span></div>
         <div class="tools"><button class="btn small soft" id="rpPlay">▶ 再聽一次</button><button class="btn small" data-say="${esc(t[0])}" data-rate-sp="0.7">慢速</button></div></div></div>
       <div class="fb"><span><b>你想表達：</b>${esc(t[1])}</span>
-        ${RP.showKw || r ? "" : `<button class="btn small" id="rpKw" style="align-self:flex-start">提示關鍵字</button>`}
+        ${RP.showKw || r || dl("speak") >= 4 ? "" : `<button class="btn small" id="rpKw" style="align-self:flex-start">提示關鍵字</button>`}
         ${RP.showKw && !r ? `<span>${t[3].map(k => `<span class="kw">${esc(k)}</span>`).join("")}</span>` : ""}</div>
       ${!r ? answerBox("rp", "用英文回答對方（不用跟範例一字不差）") : `
         <div class="field"><span class="label">你說的</span><p>${esc(r.text)}</p></div>
+        <div class="row between"><span class="acc">${r.score} 分</span><span class="small muted">關鍵字 70% ＋ 流暢度 30%</span></div>
         <div><span class="label">關鍵字</span><div>${r.kws.map(k => `<span class="kw ${k.hit ? "hit" : "miss"}">${k.hit ? "✓ " : ""}${esc(k.k)}</span>`).join("")}</div></div>
         <div class="fb ${r.cov >= 0.99 ? "good" : r.cov < 0.5 ? "bad" : ""}">${r.cov >= 0.99 ? "關鍵內容都講到了！" : "沒用到的關鍵字可以試著加進去。意思對就好，不必和範例一樣。"}${r.st.wpm ? `<span class="small">語速 ${r.st.wpm} WPM · um/uh ${r.st.fill} 次</span>` : ""}</div>
         <div class="field"><span class="label">參考說法</span><div class="sentence" style="font-size:1rem">${esc(t[2])}</div></div>
@@ -1281,7 +1342,7 @@ function renderRP(){
   }
   $("#talkBody").innerHTML = `
     <div class="chips">${SCRIPTS.map(x => `<button class="chip${RP.sid === x.id ? " on" : ""}" data-rps="${x.id}">${esc(x.zh)}</button>`).join("")}</div>
-    <label class="row small"><input type="checkbox" id="rpHide" ${RP.hideP ? "checked" : ""}> 聽力模式：對方的話先隱藏，只靠聽</label>
+    <label class="row small"><input type="checkbox" id="rpHide" ${rpHide() ? "checked" : ""}> 聽力模式：對方的話先隱藏${RP.hideP === null && dl("speak") >= 3 ? "（Lv3 起自動開啟）" : ""}</label>
     ${card}
     <p class="small muted">對方的話會自動唸出來。看中文提示，用自己的英文回應，再和參考說法比較。練熟之後到「AI 對話」用同樣主題自由對答。</p>`;
   if (!RP.done && RP.played !== RP.turn && !RP.res){ RP.played = RP.turn; setTimeout(() => play(t[0]), 250); }
@@ -1365,6 +1426,7 @@ async function aiTurn(){
     const out = await callClaude(aiSystem(), AI.msgs, 4000);
     AI.msgs.push({role:"assistant", content: out.content.length ? out.content : out.text});
     const p = parseAI(out.text);
+    const prev = AI.view[AI.view.length - 1]; if (prev && prev.who === "me") addScore("speak", "AI 對話", p.fix ? 60 : 100);
     if (p.fix){ for (let i = AI.view.length - 1; i >= 0; i--) if (AI.view[i].who === "me"){ AI.view[i].fix = p.fix; break; } }
     AI.view.push({who:"ai", text:p.reply, hint:p.hint, showHint:false, show:!AI.hide});
     AI.busy = false; renderAI();
@@ -1378,6 +1440,7 @@ async function aiTurn(){
   }
 }
 function aiStart(){
+  if (auto() && !AI.levelSet) AI.level = cefr("speak");
   if (!aiKey()){ toast("請先輸入 API key"); return; }
   Object.assign(AI, {msgs:[{role:"user", content:"(We are starting now. Open the conversation in character with your first line.)"}], view:[], started:true, parsed:null, err:"", draft:""});
   aiTurn();
@@ -1477,7 +1540,7 @@ function renderLQ(){
       <div class="row"><button class="btn primary" id="lqPlay">▶ 播放</button><button class="btn icon" id="lqStop" aria-label="停止">■</button><label class="row small"><input type="checkbox" id="lqSlow" ${LN.slow ? "checked" : ""}> 慢速</label></div>
       ${quizHtml(it.q, LN.ans, LN.checked, "lqa", false)}
       ${LN.checked ? `<div class="fb ${quizScore(it.q, LN.ans) === 1 ? "good" : ""}">答對 ${Math.round(quizScore(it.q, LN.ans) * it.q.length)} / ${it.q.length}。看下面的原文，再聽一次聽不出來的句子。</div>`
-        : `<div class="row"><button class="btn primary" id="lqCheck" ${allAns ? "" : "disabled"}>對答案</button>${LN.peek ? "" : `<button class="btn" id="lqPeek">先偷看原文</button>`}</div>`}
+        : `<div class="row"><button class="btn primary" id="lqCheck" ${allAns ? "" : "disabled"}>對答案</button>${LN.peek || dl("listen") >= 3 ? "" : `<button class="btn" id="lqPeek">先偷看原文</button>`}</div>`}
     </div>
     ${showT ? `<div class="card"><span class="label">原文 · 點 ▶ 重聽單句，＋ 收進句庫</span><div class="list">${it.lines.map((l,i) => `<div class="line" data-i="${i}"><span class="who">${esc(it.sp[l[0]])}</span><span${LN.cur === i ? ' style="color:var(--accent);font-weight:600"' : ""}>${esc(l[1])}</span><span class="row" style="flex-wrap:nowrap"><button class="btn icon small soft" data-line="${i}" aria-label="播放這句">▶</button><button class="btn icon small" data-lqadd="${i}" aria-label="加入句庫">＋</button></span></div>`).join("")}</div></div>` : ""}`;
 }
@@ -1513,12 +1576,15 @@ function sentenceWith(a, term){
   for (const p of a.p){ const ss = p.split(/(?<=[.!?])\s+/); const f = ss.find(x => re.test(x)); if (f) return f; }
   return "";
 }
+const ART_LV = {a1:"B2", a2:"B1", a3:"B1", a4:"B2", a5:"C1"};
+function artLv(x){ return ART_LV[x.id] || (x.tag || "").replace(/^AI · /, "") || ""; }
 function renderRead(){
   const host = $("#v-read"); const a = rdItem();
   if (!a){
+    if (auto() && !RD.levelSet) RD.level = cefr("read");
     const key = aiKey();
     host.innerHTML = `<p class="small muted">讀短文、點<span class="term">標示的字</span>看意思，把生字收進字卡，最後做 3 題理解測驗。</p>
-      <div class="card"><div class="list pick-list">${(S.custom.articles || []).slice().reverse().concat(ARTICLES).map(x => { const d = S.log.done[x.id]; return `<div class="item" data-ra="${esc(x.id)}"><span class="label">${esc(x.tag || "AI")}</span><div><div class="en">${esc(x.title)}</div><div class="small muted">${esc(x.zh || "")}</div></div>${d ? `<span class="done-mark">✓</span>` : `<span class="muted">›</span>`}</div>`; }).join("")}</div></div>
+      <div class="card"><div class="list pick-list">${(S.custom.articles || []).slice().reverse().concat(ARTICLES).map(x => { const d = S.log.done[x.id]; return `<div class="item" data-ra="${esc(x.id)}"><span class="label">${esc(x.tag || "AI")}</span><div><div class="en">${esc(x.title)} <span class="pill${artLv(x) === cefr("read") ? " new" : ""}">${esc(artLv(x))}${artLv(x) === cefr("read") ? " · 推薦" : ""}</span></div><div class="small muted">${esc(x.zh || "")}</div></div>${d ? `<span class="done-mark">✓</span>` : `<span class="muted">›</span>`}</div>`; }).join("")}</div></div>
       <div class="card"><h3>想讀別的主題？</h3>
         ${key ? `<div class="field"><label for="rdTopic">用中文或英文寫主題</label><input type="text" id="rdTopic" value="${esc(RD.topic)}" placeholder="例：3D IC 封裝的挑戰、日本登山、遠距工作"></div>
           <div class="row"><select id="rdLevel" style="width:auto">${["B1","B2","C1"].map(l => `<option${RD.level === l ? " selected" : ""}>${l}</option>`).join("")}</select><button class="btn primary" id="rdGen" ${RD.gen ? "disabled" : ""}>${RD.gen ? "AI 寫文章中…（約 20 秒）" : "請 AI 寫一篇"}</button></div>`
@@ -1591,7 +1657,11 @@ function renderWrite(){
   if (WR.mode === "tr") renderTR(); else renderTask();
 }
 /* 中翻英: translate phrases from the bank, compared word by word */
-function trStart(){ WR.tq = shuffle(allItems().filter(i => i.kind === "phrase" && i.zh && !/^更正：|^回答：|老師可能會問/.test(i.zh))).slice(0, 5); WR.ti = 0; WR.tchk = false; WR.tres = null; WR.tscore = []; WR.hint = false; }
+/* sentence length follows the writing level */
+function trStart(){ const lv = dl("write"); const mx = [7,10,13,18,99][lv - 1], mn = [0,0,6,8,10][lv - 1];
+  const pool = allItems().filter(i => i.kind === "phrase" && i.zh && !/^更正：|^回答：|老師可能會問/.test(i.zh));
+  const fit = pool.filter(i => { const n = wordCount(i.en); return n <= mx && n >= mn; });
+  WR.tq = shuffle(fit.length >= 5 ? fit : pool).slice(0, 5); WR.ti = 0; WR.tchk = false; WR.tres = null; WR.tscore = []; WR.hint = false; }
 function renderTR(){
   if (!WR.tq.length) trStart();
   const host = $("#wrBody"); const it = WR.tq[WR.ti];
@@ -1603,7 +1673,7 @@ function renderTR(){
   const r = WR.tres;
   host.innerHTML = `<p class="small muted">看中文、寫出英文。按 Enter 檢查。句子來自句庫，所以也是在複習。</p>
     <div class="card focus">
-      <div class="row between"><span class="label">中翻英 · ${WR.ti+1}/${WR.tq.length}</span>${!r && !WR.hint ? `<button class="btn small" id="trHint">提示</button>` : ""}</div>
+      <div class="row between"><span class="label">中翻英 · ${WR.ti+1}/${WR.tq.length}</span>${!r && !WR.hint && dl("write") < 3 ? `<button class="btn small" id="trHint">提示</button>` : `<span class="small muted">寫作 Lv${lvOf("write")}</span>`}</div>
       <div class="sentence">${esc(it.zh)}</div>
       ${WR.hint && !r ? `<p class="small muted">開頭：${esc(it.en.split(/\s+/).slice(0,3).join(" "))} …</p>` : ""}
       <textarea id="trInput" autocapitalize="off" autocomplete="off" spellcheck="false" ${r ? "disabled" : ""} placeholder="用英文寫…">${esc(r ? r.typed : "")}</textarea>
@@ -1665,6 +1735,7 @@ Give 1 to 3 NOTE lines and 0 to 8 FIX lines (only real grammar or word-choice pr
       else if ((m = s.match(/^FIX\s*[:：]\s*(.+?)\s*(?:=>|→|->)\s*(.+)$/i))) fb.fix.push({w:m[1].replace(/^["“]|["”]$/g, ""), r:m[2].replace(/^["“]|["”]$/g, "")}); });
     WR.fb[t.id] = fb;
     logWrite({k:"task", id:t.id, words:wordCount(text), score: fb.score ? +fb.score : null, text: text.slice(0, 4000)});
+    if (fb.score) addScore("write", "寫作任務", +fb.score * 10);
   } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
   WR.busy = false; if (currentView() === "write" && WR.mode === "task") renderTask();
 }
@@ -1785,12 +1856,12 @@ function renderLesson(){
 document.addEventListener("change", e => {
   const id = e.target.id; const c = aiConf();
   if (id === "aiTopic"){ AI.topic = e.target.value; renderAI(); }
-  if (id === "aiLevel"){ AI.level = e.target.value; }
+  if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
   if (id === "aiHide"){ AI.hide = e.target.checked; AI.view.forEach(v => { if (v.who === "ai") v.show = !AI.hide; }); renderAI(); }
   if (id === "aiModelSel"){ c.model = e.target.value; aiSaveConf(c); toast("已改用 " + e.target.value); }
   if (id === "lqSlow"){ LN.slow = e.target.checked; }
-  if (id === "rdLevel"){ RD.level = e.target.value; }
+  if (id === "rdLevel"){ RD.level = e.target.value; RD.levelSet = true; }
   if (id === "rpHide"){ RP.hideP = e.target.checked; RP.showP = false; renderRP(); }
 });
 /* Enter = check in dictation; 1-4 = rate; Space = replay (when not typing) */
@@ -1873,7 +1944,7 @@ document.addEventListener("click", e => {
   if (d.rate !== undefined){
     const v = currentView();
     if (v === "listen" || v === "talk"){ const it = PR.queue[PR.idx]; if (it){ rateItem(it, +d.rate); if (+d.rate === 0) PR.queue.push(it), PR.total++; nextPractice(); } }
-    else if (v === "bank"){ const it = VC.queue[VC.idx]; if (it){ rateItem(it, +d.rate); if (+d.rate === 0){ VC.queue.push(it); VC.total++; } VC.idx++; VC.flipped = false; renderVocab(); } }
+    else if (v === "bank"){ const it = VC.queue[VC.idx]; if (it){ rateItem(it, +d.rate); addScore("vocab", "字卡", [0,50,80,100][+d.rate]); if (+d.rate === 0){ VC.queue.push(it); VC.total++; } VC.idx++; VC.flipped = false; renderVocab(); } }
     return;
   }
   if (d.del){
@@ -1883,24 +1954,24 @@ document.addEventListener("click", e => {
   }
   switch (b.id){
     case "shText": if (PR.hide){ PR.reveal = true; renderPractice(); } break;
-    case "dictCheck": { const it = PR.queue[PR.idx]; const val = ($("#dictInput").value || "").trim(); if (!val){ toast("先打出你聽到的內容"); return; } PR.typed = val; PR.result = align(it.en, val); PR.checked = true; renderPractice(); break; }
-    case "dictGiveUp": { const it = PR.queue[PR.idx]; PR.typed = ($("#dictInput").value || ""); PR.result = align(it.en, PR.typed); PR.checked = true; renderPractice(); break; }
+    case "dictCheck": { const it = PR.queue[PR.idx]; const val = ($("#dictInput").value || "").trim(); if (!val){ toast("先打出你聽到的內容"); return; } PR.typed = val; PR.result = align(it.en, val); PR.checked = true; addScore("listen", "聽寫", PR.result.acc * 100); renderPractice(); break; }
+    case "dictGiveUp": { const it = PR.queue[PR.idx]; PR.typed = ($("#dictInput").value || ""); PR.result = align(it.en, PR.typed); PR.checked = true; addScore("listen", "聽寫", PR.result.acc * 100); renderPractice(); break; }
     /* listening */
     case "lqPlay": lqPlay(); break;
     case "lqStop": stopSpeech(); LN.cur = -1; break;
     case "lqPeek": LN.peek = true; renderLQ(); break;
-    case "lqCheck": { const it = lqItem(); LN.checked = true; markDone(it.id, quizScore(it.q, LN.ans)); renderLQ(); break; }
+    case "lqCheck": { const it = lqItem(); LN.checked = true; markDone(it.id, quizScore(it.q, LN.ans)); addScore("listen", "聽力測驗", quizScore(it.q, LN.ans) * 100); renderLQ(); break; }
     /* reading */
     case "rdPlayAll": rdReadAll(0); break;
     case "rdStop": stopSpeech(); break;
     case "rdAddAll": { const a = rdItem(); let n = 0; (a.w || []).forEach(w => { n += addArticleWord(a, w); }); toast(n ? `已加入 ${n} 個字卡` : "都已經在字卡裡了"); renderRead(); break; }
-    case "rdCheck": { const a = rdItem(); RD.checked = true; markDone(a.id, quizScore(a.q, RD.ans)); const y = window.scrollY; renderRead(); window.scrollTo(0, y); break; }
+    case "rdCheck": { const a = rdItem(); RD.checked = true; markDone(a.id, quizScore(a.q, RD.ans)); addScore("read", "閱讀測驗", quizScore(a.q, RD.ans) * 100); const y = window.scrollY; renderRead(); window.scrollTo(0, y); break; }
     case "rdGen": rdGenerate(); break;
     case "sheetClose": closeSheet(); break;
     case "sheetAdd": { const a = rdItem(); if (a && SHEET){ addArticleWord(a, SHEET); toast("已加入字卡"); const t = SHEET[0]; closeSheet(); renderRead(); openSheet(t); } break; }
     /* writing */
     case "trHint": WR.hint = true; renderTR(); break;
-    case "trCheck": { const it = WR.tq[WR.ti]; const val = ($("#trInput").value || "").trim(); if (!val){ toast("先寫出英文"); return; } const r = align(it.en, val); WR.tres = Object.assign({typed:val}, r); WR.tscore.push(r.acc); logWrite({k:"tr", acc: Math.round(r.acc*100)/100}); renderTR(); break; }
+    case "trCheck": { const it = WR.tq[WR.ti]; const val = ($("#trInput").value || "").trim(); if (!val){ toast("先寫出英文"); return; } const r = align(it.en, val); WR.tres = Object.assign({typed:val}, r); WR.tscore.push(r.acc); addScore("write", "中翻英", r.acc * 100); logWrite({k:"tr", acc: Math.round(r.acc*100)/100}); renderTR(); break; }
     case "trNext": WR.ti++; WR.tres = null; WR.hint = false; renderTR(); break;
     case "trAgain": trStart(); renderTR(); break;
     case "wrAi": wrAi(); break;
@@ -1974,6 +2045,49 @@ document.addEventListener("click", e => {
     case "aiEndBtn": aiEnd(); break;
   }
 });
+
+/* ================= SCORE VIEWS ================= */
+function trendTxt(t){ return t === null ? "" : t > 2 ? `<span style="color:var(--ok)">▲${t}</span>` : t < -2 ? `<span style="color:var(--bad)">▼${-t}</span>` : `<span class="muted">—</span>`; }
+function scoreCard(){
+  const idx = overallIdx();
+  return `<div class="card"><div class="row between"><h3>我的成績</h3><a class="small" href="#scores">詳細紀錄 ›</a></div>
+    <div class="row between"><span class="small muted">綜合能力指數</span><span class="acc">${idx || "—"}</span></div>
+    <div class="list">${Object.keys(SKN).map(k => { const st = skillStat(k); return `<div class="item" style="grid-template-columns:44px 54px 1fr 64px;align-items:center;padding:7px 0">
+      <span class="label">${SKN[k]}</span><span class="pill">Lv${st.lv} ${LV_CEFR[st.lv-1]}</span>
+      <div class="progress" title="最近 10 次平均"><i style="width:${st.avg}%"></i></div>
+      <span class="small" style="text-align:right">${st.n ? st.avg + " 分 " + trendTxt(st.trend) : "未練習"}</span></div>`; }).join("")}</div></div>`;
+}
+function sparkline(vals){
+  if (vals.length < 2) return `<p class="small muted">練習 2 次以上會出現趨勢圖。</p>`;
+  const W = 300, H = 70, n = vals.length;
+  const pts = vals.map((v,i) => `${(i / (n - 1) * W).toFixed(1)},${(H - v / 100 * H).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:70px;display:block" role="img" aria-label="最近 ${n} 次分數走勢">
+    <line x1="0" y1="${H - UP_AVG/100*H}" x2="${W}" y2="${H - UP_AVG/100*H}" stroke="var(--ok)" stroke-dasharray="4 4" stroke-width="1"/>
+    <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function renderScores(){
+  const recent = S.log.score.slice(-40).reverse();
+  $("#v-scores").innerHTML = `<a class="btn small back" href="#home">← 回今日</a>
+    <div class="card"><div class="row between"><h2>我的成績</h2><span class="acc">${overallIdx() || "—"}</span></div>
+      <p class="small muted">每次練習都會打 0–100 分。在目前等級練滿 ${UP_N} 次、最近 ${UP_N} 次平均 ≥ ${UP_AVG} 分就升級（難度提高）；最近 ${DOWN_N} 次平均 < ${DOWN_AVG} 分會降一級。綜合能力指數 = 等級 ×20 ＋ 最近表現（最多 20）。${auto() ? "" : "<b>目前自動難度已關閉。</b>"}</p></div>
+    ${Object.keys(SKN).map(k => { const st = skillStat(k); const cur = st.cur; const need = Math.max(0, UP_N - cur.length);
+      const vals = S.log.score.filter(r => r.sk === k).slice(-30).map(r => r.v);
+      return `<div class="card"><div class="row between"><h3>${SKN[k]} · Lv${st.lv} ${LV_NAME[st.lv-1]}（${LV_CEFR[st.lv-1]}）</h3><span class="acc">${st.n ? st.avg : "—"}</span></div>
+        <div class="stats-line"><div><b>${st.n}</b><span>練習次數</span></div><div><b>${st.best || "—"}</b><span>最高分</span></div><div><b>${st.idx || "—"}</b><span>能力指數</span></div></div>
+        ${sparkline(vals)}
+        <p class="small muted">${st.lv >= 5 ? "已是最高等級，保持最近平均 ≥ 50 分。" : need ? `這一級再練 ${need} 次，且最近 ${UP_N} 次平均 ≥ ${UP_AVG} 就升 Lv${st.lv+1}。` : `這一級最近 ${UP_N} 次平均 ${Math.round(avgOf(cur.slice(-UP_N)))} 分，到 ${UP_AVG} 就升級。`}</p>
+        <p class="small muted">${LV_TIP[k][st.lv-1]}</p></div>`; }).join("")}
+    <div class="card"><h3>最近紀錄</h3>${recent.length ? `<div class="list">${recent.map(r => `<div class="item" style="grid-template-columns:62px 1fr auto;align-items:center;padding:7px 0">
+      <span class="label">${esc(r.d.slice(5))}</span><div class="small">${SKN[r.sk] || ""} · ${esc(r.ex)} <span class="muted">Lv${r.lv}</span></div><b style="color:${r.v >= 85 ? "var(--ok)" : r.v < 50 ? "var(--bad)" : "var(--ink)"}">${r.v}</b></div>`).join("")}</div>` : `<p class="small muted">還沒有成績。做任何一項練習就會開始記錄。</p>`}</div>`;
+}
+/* what the current level changes, shown on the records page */
+const LV_TIP = {
+  listen:["語速 0.75×，每天 4 個新句，可偷看原文","語速 0.85×，每天 6 個新句，可偷看原文","語速 0.95×，每天 8 個新句，聽力測驗不能先看原文","語速 1.05×，每天 10 個新句","語速 1.15×（接近母語速度），每天 12 個新句"],
+  speak:["準備 8 秒、回答 15 字以上，有提示","準備 6 秒、回答 25 字以上，有提示","準備 5 秒、回答 35 字以上；情境對練先隱藏對方文字；AI 對話 B2","準備 4 秒、回答 45 字以上；不提供提示和關鍵字；AI 對話 C1","準備 3 秒、回答 55 字以上；不提供提示；AI 對話 C1"],
+  read:["推薦 B1 文章，朗讀較慢","推薦 B1 文章","推薦 B2 文章，AI 文章用 B2","推薦 C1 文章，AI 文章用 C1","推薦 C1 文章，朗讀接近母語速度"],
+  write:["中翻英：7 字以內短句，可看提示","中翻英：10 字以內，可看提示","中翻英：6–13 字，不提供提示","中翻英：8–18 字的長句","中翻英：10 字以上的長句"],
+  vocab:["每天 3 個新字","每天 4 個新字","每天 5 個新字","每天 7 個新字","每天 9 個新字"]
+};
 
 /* ================= STUDY TIME =================
    Counts only active use: page visible AND (a click/key/scroll in the last 90 s, speech playing, or mic on).
