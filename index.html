@@ -1000,7 +1000,7 @@ function micText(){ return (MIC.base + " " + MIC.fin + " " + MIC.tmp).replace(/\
 function micPaint(){
   const ta = document.getElementById("ansText"); if (ta && MIC.on && MIC.mode !== "rec") ta.value = micText();
   if (MIC.mode === "rec"){
-    document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === "ai"; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
+    document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === MIC.ctx; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
     const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "錄音中…說完停頓一下就會送給 Gemini 聽" : "錄音中…說完按「說完了」") : "錄音中…請直接開口") : "";
     return;
   }
@@ -1008,7 +1008,7 @@ function micPaint(){
   const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "聆聽中…說完停頓一下就會自動送出" : "聆聽中…說完按「說完了」") : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
 }
 function micStart(ctx, onDone){
-  if (ctx === "ai" && earOn()){ recStart(); return true; }
+  if (["ai","rp","qr","read"].includes(ctx) && earOn()){ recStart(ctx, onDone); return true; }
   if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
   if (MIC.on) micStop(true);
   MIC.mode = "stt";
@@ -1058,13 +1058,17 @@ function micStop(silent){
   micPaint();
 }
 /* ---------- Gemini ear: record the answer and let Gemini transcribe it (much better with accents and technical terms) ---------- */
-const REC = {stream:null, mr:null, chunks:[], ac:null, iv:0, relT:0, keep:false, t:0};
+const REC = {stream:null, mr:null, chunks:[], ac:null, iv:0, relT:0, keep:false, t:0, tk:0, busy:false};
 const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && (window.AudioContext || window.webkitAudioContext));
-function earOn(){ return canRec && aiProv() === "gemini" && !!aiKey() && S.state.settings.ear !== false; }
-async function recStart(){
+/* Gemini text models out of quota until this time (per device): speaking falls back to the browser recognizer */
+function gChatOff(){ try { return +localStorage.getItem("wj-english-lab-chatoff") || 0; } catch(e){ return 0; } }
+function setChatOff(t){ try { localStorage.setItem("wj-english-lab-chatoff", String(t)); } catch(e){} }
+function earOn(){ return canRec && aiProv() === "gemini" && !!aiKey() && S.state.settings.ear !== false && Date.now() >= gChatOff(); }
+async function recStart(ctx, onDone){
+  ctx = ctx || "ai";
   if (MIC.on) micStop(true);
-  stopSpeech(); clearTimeout(REC.relT);
-  Object.assign(MIC, {ctx:"ai", mode:"rec", base:"", fin:"", tmp:"", t0:0, t1:0, onDone:null, userStop:false, on:true}); micPaint();
+  stopSpeech(); clearTimeout(REC.relT); const tk = ++REC.tk;
+  Object.assign(MIC, {ctx, mode:"rec", base:"", fin:"", tmp:"", t0:0, t1:0, onDone:null, userStop:false, on:true}); micPaint();
   try { if (!REC.stream || !REC.stream.active) REC.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); }
   catch(e){ MIC.on = false; MIC.mode = ""; micPaint(); toast(e && e.name === "NotFoundError" ? "找不到麥克風，請改用打字" : "麥克風權限被拒絕。請在網址列左邊的權限設定允許麥克風"); return false; }
   if (!MIC.on || MIC.mode !== "rec") return false;   /* stopped while waiting for permission */
@@ -1077,7 +1081,8 @@ async function recStart(){
     REC.relT = setTimeout(recRelease, 60000);   /* keep the mic stream a minute so the next turn starts instantly */
     if (!REC.keep) return;
     if (dur < 700 || !REC.chunks.length){ toast("沒有錄到聲音，再說一次，或直接打字"); return; }
-    aiSendAudio(new Blob(REC.chunks, {type: mr.mimeType || mime || "audio/webm"}), MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : dur);
+    const blob = new Blob(REC.chunks, {type: mr.mimeType || mime || "audio/webm"}), ms = MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : dur;
+    if (ctx === "ai") aiSendAudio(blob, ms); else recTranscribe(blob, ms, ctx, onDone, tk);
   };
   mr.start(250);
   /* simple voice-activity detection for auto-send */
@@ -1091,7 +1096,7 @@ async function recStart(){
       const rms = Math.sqrt(s / buf.length), now = Date.now();
       if (now - t0 < 300){ floor = Math.min(0.03, Math.max(floor, rms)); return; }
       if (rms > Math.max(0.012, floor * 2.5)){ if (!MIC.t0){ MIC.t0 = now; micPaint(); } MIC.t1 = now; }
-      if (MIC.t0 && autoSend() && now - MIC.t1 > silenceMs("ai")) micStop(false);
+      if (MIC.t0 && autoSend() && now - MIC.t1 > silenceMs(MIC.ctx)) micStop(false);
       else if (now - t0 > 90000) micStop(false);
     }, 100);
   } catch(e){ /* no level meter: the user presses 「說完了」 */ }
@@ -1100,6 +1105,37 @@ async function recStart(){
 function recFinish(keep){
   clearInterval(REC.iv); try { REC.ac && REC.ac.close(); } catch(e){} REC.ac = null;
   REC.keep = keep; if (REC.mr && REC.mr.state !== "inactive") REC.mr.stop(); else if (!REC.mr) REC.relT = setTimeout(recRelease, 60000);
+}
+/* the recorder's own compressed file, with a WAV converter in case Gemini rejects that format */
+async function makeAudioPart(blob){
+  const base = String(blob.type || "").split(";")[0];
+  let wavOnly = false; try { wavOnly = localStorage.getItem("wj-english-lab-wavonly") === "1"; } catch(e){}
+  if (!wavOnly && /^audio\/(webm|ogg|mp4|aac|mpeg)$/.test(base)) return {mime: base, data: await blobB64(blob), wav: () => toWav16k(blob)};
+  return {mime:"audio/wav", data: await toWav16k(blob)};
+}
+const STT_SYS = `You are a speech-to-text engine for an English learner from Taiwan who works in semiconductor TCAD.
+Transcribe exactly what the speaker says, in English. Keep the speaker's own grammar mistakes, word choices and filler words (um, uh); do not correct or improve anything.
+Spell technical terms correctly when that is clearly what was said: TCAD, simulation, silicon, implant dose, doping profile, mesh, calibration, SIMS, threshold voltage, leakage, foundry, tape-out, PDK, process window, wafer, device, split, node, variability, self-heating.
+Output only the transcript on one line: no quotes, no labels, no comments. If nothing intelligible is said, output nothing.`;
+/* role-play, quick answer, read-aloud: Gemini turns the recording into text, then the normal scoring runs */
+async function recTranscribe(blob, ms, ctx, onDone, tk){
+  const st = () => document.getElementById("micStat"), ta = () => document.getElementById("ansText");
+  REC.busy = true; if (st()) st().textContent = "Gemini 辨識中…"; if (ta()) ta().placeholder = "Gemini 正在聽你說的話…";
+  try {
+    const audio = await makeAudioPart(blob);
+    const out = await callGemini(STT_SYS, [{role:"user", content:"Transcribe this recording.", audio}], 400);
+    REC.busy = false;
+    if (tk !== REC.tk || currentView() !== "talk" && currentView() !== "listen") return;   /* a newer recording started, or the page changed */
+    const text = out.text.replace(/^["“]|["”]$/g, "").trim();
+    if (st()) st().textContent = "";
+    if (ta() && text) ta().value = text;
+    if (onDone) onDone(text, ms);
+  } catch(e){
+    REC.busy = false; if (tk !== REC.tk) return;
+    if (st()) st().textContent = "";
+    toast(Date.now() < gChatOff() ? "Gemini 額度暫時用完，這次沒辨識到。請再說一次，接下來會改用瀏覽器辨識（" + whenAt(gChatOff()) + " 後恢復 Gemini）"
+      : "Gemini 辨識失敗：" + (e.message === "NOKEY" ? "請先設定 API key" : e.message) + "。可以再說一次，或直接打字");
+  }
 }
 function recRelease(){ if (MIC.on && MIC.mode === "rec") return; if (REC.stream){ REC.stream.getTracks().forEach(t => t.stop()); REC.stream = null; } }
 /* WAV, 16 kHz mono: a format Gemini accepts from every browser's recorder */
@@ -1300,7 +1336,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.5", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.6", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1392,6 +1428,7 @@ function usageLine(){
   return `<div class="fb" style="flex-direction:column;gap:4px"><span class="small"><b>今天在這台的用量</b>：對話 ${u.chat || 0} 次、語音 ${u.tts || 0}／約 10 次${u.err ? `、被拒 ${u.err} 次` : ""}</span>
     <span class="small muted">免費上限（依 AI Studio）：Gemini 語音每天約 10 句、每分鐘 3 句；Flash-Lite 對話每天約 500 次。語音用完會自動改用手機聲音。</span>
     ${L ? `<span class="small muted">最近一次被擋：${new Date(L.t).toLocaleDateString() === new Date().toLocaleDateString() ? "今天" : new Date(L.t).toLocaleDateString()} ${hhmm(L.t)}，${esc(L.what)}・${esc(L.kind)}</span>` : ""}
+    ${Date.now() < gChatOff() ? `<span class="small muted">Gemini 對話／辨識額度暫時用完：口說先用瀏覽器辨識，${whenAt(gChatOff())} 恢復</span>` : ""}
     ${Date.now() < ttsOffUntil ? `<span class="small muted">目前暫用手機聲音，${whenAt(ttsOffUntil)} 換回 Gemini 聲音</span>` : ""}
     <span class="small muted">Google 的額度每天台灣時間下午 ${hhmm(nextPtMidnight())} 重置；完整數字看 aistudio.google.com → Usage／Rate Limit（專案選 Default Gemini Project）。</span></div>`;
 }
@@ -1437,6 +1474,7 @@ function renderSettings(){
       <div class="field"><label for="setNP">每日新句數</label><select id="setNP">${[4,8,12,16].map(n => `<option${set.newPhrase == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
       <div class="field"><label for="setNV">每日新字彙數</label><select id="setNV">${[3,5,8,10].map(n => `<option${set.newVocab == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
     </div>
+    ${aiProv() === "gemini" && canRec ? `<label class="row small"><input type="checkbox" id="setEar" ${S.state.settings.ear !== false ? "checked" : ""}> <b>口說由 Gemini 聽錄音</b>（比瀏覽器辨識準很多，特別是口音和專業字；跟讀、快問快答、情境對練、AI 對話都適用，每次回答用 1 次 Gemini）</label>` : ""}
     <label class="row small"><input type="checkbox" id="setAutoSend" ${autoSend() ? "checked" : ""}> <b>說完自動送出</b>（停頓一下就送出，不用按「說完了」）</label>
     ${autoSend() ? `<div class="field"><label for="setSilence">停頓多久算說完</label><select id="setSilence">${[1.5,2,2.5,3].map(x => `<option value="${x}"${(set.silence || 2) == x ? " selected" : ""}>${x} 秒${x === 1.5 ? "（最快，容易被切斷）" : x === 2 ? "（建議）" : x === 3 ? "（想得比較久時）" : ""}</option>`).join("")}</select></div>` : ""}
     <div class="field"><label for="setVoice">語音（只套用在這台裝置）</label><select id="setVoice">${voiceOptions()}</select></div>
@@ -1491,6 +1529,7 @@ function renderSettings(){
 document.addEventListener("change", e => {
   const id = e.target.id; const set = S.state.settings;
   if (id === "setAuto"){ S.state.settings.auto = e.target.checked; persist("state"); renderSettings(); toast(e.target.checked ? "已開啟自動難度" : "已關閉自動難度，改用你的設定"); }
+  if (id === "setEar"){ micStop(true); S.state.settings.ear = e.target.checked; persist("state"); toast(e.target.checked ? "口說改由 Gemini 聽錄音" : "口說改用瀏覽器即時辨識"); }
   if (id === "setSilence"){ S.state.settings.silence = +e.target.value; persist("state"); toast("停頓 " + e.target.value + " 秒就送出"); }
   if (id === "setAutoSend"){ S.state.settings.autoSend = e.target.checked; persist("state"); toast(e.target.checked ? "說完停頓會自動送出" : "說完要按「說完了」才送出"); }
   if (id === "setRate"){ set.rate = parseFloat(e.target.value); persist("state"); }
@@ -1890,6 +1929,7 @@ async function callGemini(system, messages, maxTokens, opts){
       if (st >= 500) await new Promise(res => setTimeout(res, 700)); continue; }
     throw new Error("Gemini 回傳錯誤（" + st + "）：" + m);
   }
+  if (last && last.st === 429){ setChatOff(last.info && last.info.perDay ? nextPtMidnight() : Date.now() + Math.max(15, Math.min(120, (last.info && last.info.retry) || 40)) * 1000); }
   if (last && last.st === 429) throw new Error(last.info && last.info.perDay ? "今天的 Gemini 免費對話額度用完了（每日上限），台灣時間 " + whenAt(nextPtMidnight()) + " 重置。"
     : "Gemini 每分鐘上限，約 " + Math.round(Math.max(10, (last.info && last.info.retry) || 40)) + " 秒後再試。");
   if (last && last.st === 400) throw new Error("Gemini 不接受這次的請求（試了 " + chain.length + " 個模型）。Google 的訊息：" + last.m + "。請截圖給開發者。");
