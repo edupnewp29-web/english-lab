@@ -903,6 +903,28 @@ async function geminiTTS(text, voice){
   pr.catch(() => TTS_CACHE.delete(ck));
   return pr;
 }
+/* ---------- Gemini quota helpers ----------
+   Google's free quota resets at midnight Pacific time (about 15:00–16:00 in Taiwan). */
+function ptDay(t){ return new Date(t || Date.now()).toLocaleDateString("en-CA", {timeZone:"America/Los_Angeles"}); }
+function nextPtMidnight(){ const now = Date.now(); let t = now + 3600000; const d = ptDay(now); while (ptDay(t) === d) t += 3600000;
+  /* step back to the exact hour the date changed */ let lo = t - 3600000; while (t - lo > 60000){ const mid = Math.floor((lo + t) / 2); if (ptDay(mid) === d) lo = mid; else t = mid; } return t; }
+/* 429 details: is it the per-minute or the per-day limit, and how long to wait */
+function gErrInfo(j){
+  const e = (j && j.error) || {}; let retry = 0, perDay = false;
+  (e.details || []).forEach(d => { const ty = d["@type"] || "";
+    if (/RetryInfo/.test(ty) && d.retryDelay) retry = parseFloat(d.retryDelay) || 0;
+    if (/QuotaFailure/.test(ty)) (d.violations || []).forEach(v => { if (/PerDay/i.test((v.quotaId || "") + (v.quotaMetric || ""))) perDay = true; }); });
+  if (!retry){ const m = String(e.message || "").match(/retry in ([\d.]+)\s*s/i); if (m) retry = +m[1]; }
+  if (/per\s*day|daily/i.test(e.message || "")) perDay = true;
+  return {retry, perDay};
+}
+/* per-device usage count for today's Google quota day (localStorage, not synced) */
+const USE_K = "wj-english-lab-usage";
+function gUsage(){ let u = {}; try { u = JSON.parse(localStorage.getItem(USE_K) || "{}") || {}; } catch(e){} if (u.d !== ptDay()) u = {d: ptDay(), chat:0, tts:0, err:0, last:u.last || null}; return u; }
+function gCount(kind, err){ const u = gUsage(); if (kind) u[kind] = (u[kind] || 0) + 1; if (err){ u.err = (u.err || 0) + 1; u.last = Object.assign({t: Date.now()}, err); } try { localStorage.setItem(USE_K, JSON.stringify(u)); } catch(e){} }
+/* a future time: "16:00" today, "明天 16:00" otherwise */
+function whenAt(t){ return (new Date(t).toDateString() === new Date().toDateString() ? "" : "明天 ") + hhmm(t); }
+function hhmm(t){ const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
 async function geminiTTSFetch(text, voice){
   const accent = S.state.settings.accent === "en-GB" ? "British" : "American";
   const body = {contents:[{parts:[{text:`Say this in a natural, friendly ${accent} English conversational tone: ${text}`}]}],
@@ -910,8 +932,17 @@ async function geminiTTSFetch(text, voice){
   let last = "";
   for (const m of TTS_MODELS){
     const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":aiKey()}, body:JSON.stringify(body)});
+    gCount("tts");
     if (res.status === 404){ last = "404"; continue; }
-    if (!res.ok) throw new Error("TTS " + res.status);
+    if (!res.ok){
+      const j = await res.json().catch(() => null), info = gErrInfo(j), err = new Error("TTS " + res.status); err.st = res.status; err.info = info;
+      if (res.status === 429){
+        /* per-minute: wait what Google says (+3 s); per-day: device voice until the quota resets */
+        ttsOffUntil = info.perDay ? nextPtMidnight() : Date.now() + Math.max(15, Math.min(120, info.retry || 40)) * 1000 + 3000;
+        gCount(null, {what:"語音", kind: info.perDay ? "每日上限" : "每分鐘上限"});
+      } else if (res.status >= 500){ ttsOffUntil = Date.now() + 60000; gCount(null, {what:"語音", kind:"Google 忙碌"}); }
+      throw err;
+    }
     const j = await res.json(); const c = j.candidates && j.candidates[0];
     const part = c && c.content && (c.content.parts || []).find(p => p.inlineData && p.inlineData.data);
     if (!part) throw new Error("TTS empty");
@@ -938,8 +969,12 @@ async function aiSpeak(text, cb){
   try { const o = await geminiTTS(String(text).replace(/\s+/g, " ").trim(), v); AI.voiceWait = false; if (st) st.textContent = ""; if (tok !== loopTok) return; playPCM(o, done); }
   catch(e){
     AI.voiceWait = false; if (st) st.textContent = ""; if (tok !== loopTok) return;
-    ttsOffUntil = Date.now() + (/429/.test(e.message) ? 10 * 60000 : 30 * 60000); console.warn(e);
-    toast(/429/.test(e.message) ? "Gemini 語音的免費次數暫時用完，先用手機聲音" : "Gemini 語音暫時不能用，先用手機聲音");
+    console.warn(e);
+    if (Date.now() >= ttsOffUntil) ttsOffUntil = Date.now() + 5 * 60000;   /* unknown problem: try again in 5 minutes */
+    const secs = Math.round((ttsOffUntil - Date.now()) / 1000);
+    toast(e.st === 429 && e.info && e.info.perDay ? "今天的 Gemini 語音額度用完了，先用手機聲音（台灣時間 " + whenAt(ttsOffUntil) + " 恢復）"
+      : e.st === 429 ? `Gemini 語音每分鐘上限，先用手機聲音，約 ${secs} 秒後自動換回`
+      : e.st >= 500 ? "Google 語音忙碌，先用手機聲音，1 分鐘後再試" : "Gemini 語音暫時不能用，先用手機聲音");
     speakRaw(text, null, done);
   }
 }
@@ -1265,7 +1300,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.2", APP_DATE = "2026-11-27";
+const APP_VERSION = "v4.3", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1352,6 +1387,14 @@ function importKeyFromHash(h){
   else setTimeout(() => toast("已存好 API key，AI 功能可以用了"), 300);
   return true;
 }
+function usageLine(){
+  const u = gUsage(), L = u.last;
+  return `<div class="fb" style="flex-direction:column;gap:4px"><span class="small"><b>今天在這台的用量</b>：對話 ${u.chat || 0} 次、語音 ${u.tts || 0}／約 10 次${u.err ? `、被拒 ${u.err} 次` : ""}</span>
+    <span class="small muted">免費上限（依 AI Studio）：Gemini 語音每天約 10 句、每分鐘 3 句；Flash-Lite 對話每天約 500 次。語音用完會自動改用手機聲音。</span>
+    ${L ? `<span class="small muted">最近一次被擋：${new Date(L.t).toLocaleDateString() === new Date().toLocaleDateString() ? "今天" : new Date(L.t).toLocaleDateString()} ${hhmm(L.t)}，${esc(L.what)}・${esc(L.kind)}</span>` : ""}
+    ${Date.now() < ttsOffUntil ? `<span class="small muted">目前暫用手機聲音，${whenAt(ttsOffUntil)} 換回 Gemini 聲音</span>` : ""}
+    <span class="small muted">Google 的額度每天台灣時間下午 ${hhmm(nextPtMidnight())} 重置；完整數字看 aistudio.google.com → Usage／Rate Limit（專案選 Default Gemini Project）。</span></div>`;
+}
 let syncQr = false;
 function syncLink(){ const k = aiKey(); return APP_URL + "#sync=" + syncCode() + (k ? "&" + (aiProv() === "gemini" ? "gk" : "ck") + "=" + encodeURIComponent(k) : ""); }
 function syncCard(){
@@ -1422,6 +1465,7 @@ function renderSettings(){
       ${qrOpen ? `<div class="fb" style="flex-direction:column;align-items:center;gap:10px">${qrSvg(keyLink())}
         <p class="small">用手機<b>相機</b>掃描 → 打開連結 → 按「確定」，手機就會存好這把 key。</p>
         <p class="small muted">QR code 裡就是你的 key，不要讓別人拍到；用完按「隱藏」。key 只放在網址 # 後面，不會傳到任何伺服器。</p></div>` : ""}`}
+    ${gem && key ? usageLine() : ""}
     <div class="field"><label for="aiModelSel">模型</label><select id="aiModelSel">${aiModels().map(m => `<option value="${m[0]}"${aiModel() === m[0] ? " selected" : ""}>${m[1]}</option>`).join("")}</select></div>
     ${gem ? `<details${key ? "" : " open"}><summary class="small">怎麼申請免費的 Gemini key？（約 2 分鐘）</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
       <p>1. 用瀏覽器打開 <b>aistudio.google.com</b>，用 Google 帳號登入（第一次會要你同意使用條款）。</p>
@@ -1764,9 +1808,12 @@ function aiSaveConf(c){ try { localStorage.setItem(AIK, JSON.stringify(c)); } ca
 function aiProv(){ const c = aiConf(); return c.provider || (c.key ? "claude" : "gemini"); }
 function aiProvName(){ return aiProv() === "gemini" ? "Gemini" : "Claude"; }
 function aiKey(){ const c = aiConf(); return AI_KEY_SESSION || (aiProv() === "gemini" ? c.gkey : c.key) || ""; }
-function aiModel(){ const c = aiConf(); return aiProv() === "gemini" ? (c.gmodel || "gemini-flash-latest") : (c.model || "claude-opus-5-5"); }
+/* default Gemini model is Flash-Lite: on the free tier it allows ~500 requests a day vs ~20 for Flash */
+function aiModel(){ const c = aiConf(); return aiProv() === "gemini" ? (c.gmodel || "gemini-flash-lite-latest") : (c.model || "claude-opus-5-5"); }
 const CLAUDE_MODELS = [["claude-opus-5-5","Claude Opus 5.5 · 最自然（預設）"],["claude-sonnet-5-5","Claude Sonnet 5.5 · 較快"],["claude-haiku-5-5","Claude Haiku 5.5 · 最快、最便宜"]];
-const GEMINI_MODELS = [["gemini-flash-latest","Gemini Flash · 最新版（預設）"],["gemini-flash-lite-latest","Gemini Flash-Lite · 最快，免費次數較多"],["gemini-2.5-flash","Gemini 2.5 Flash · 穩定版"]];
+const GEMINI_MODELS = [["gemini-flash-lite-latest","Gemini Flash-Lite · 每天約 500 次（預設）"],["gemini-flash-latest","Gemini Flash · 較聰明，但每天只有約 20 次"],["gemini-2.5-flash","Gemini 2.5 Flash · 舊版"]];
+/* one-time reset: older versions could have saved a fallback model automatically */
+(() => { try { const c = aiConf(); if (!c.gmodelV2){ delete c.gmodel; c.gmodelV2 = true; aiSaveConf(c); } } catch(e){} })();
 function aiModels(){ return aiProv() === "gemini" ? GEMINI_MODELS : CLAUDE_MODELS; }
 /* message content may be a string or a Claude content-block array: plain text either way */
 function msgText(c){ return typeof c === "string" ? c : (c || []).filter(b => b.type === "text").map(b => b.text).join("\n"); }
@@ -1779,8 +1826,9 @@ async function gemReq(model, body, key, onText){
   let res;
   try { res = await fetch(url, {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key}, body:JSON.stringify(body)}); }
   catch(e){ throw new Error("連不到 Gemini（generativelanguage.googleapis.com），請確認網路"); }
+  gCount("chat");
   if (!res.ok){ const t = await res.text().catch(() => ""); let j = null; try { j = JSON.parse(t); if (Array.isArray(j)) j = j[0]; } catch(e){}
-    return {ok:false, st:res.status, m:String((j && j.error && j.error.message) || ("HTTP " + res.status)).slice(0, 160)}; }
+    return {ok:false, st:res.status, m:String((j && j.error && j.error.message) || ("HTTP " + res.status)).slice(0, 160), info: gErrInfo(j)}; }
   const pick = j => { const c = j && j.candidates && j.candidates[0]; return {c, t: c && c.content ? (c.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("") : ""}; };
   if (!onText){ const j = await res.json().catch(() => null); const x = pick(j); return {ok:true, text:x.t.trim(), cand:x.c, block: j && j.promptFeedback && j.promptFeedback.blockReason}; }
   /* SSE: lines "data: {json}" separated by blank lines */
@@ -1809,7 +1857,7 @@ async function callGemini(system, messages, maxTokens, opts){
     return contents; };
   let contents = build();
   /* busy (5xx), out of free quota (429) or retired (404): move on to the next model. Free quotas are counted per model. */
-  const chain = [...new Set([aiModel(), "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"])];
+  const chain = [...new Set([aiModel(), "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"])];
   let last = null;
   for (let i = 0; i < chain.length; i++){
     const model = chain[i];
@@ -1834,10 +1882,13 @@ async function callGemini(system, messages, maxTokens, opts){
       try { localStorage.setItem("wj-english-lab-wavonly", "1"); } catch(e){}
       contents = build(); i--; continue;
     }
-    if (st === 404 || st === 429 || st >= 500){ last = {st, m}; if (st >= 500) await new Promise(res => setTimeout(res, 700)); continue; }
+    if (st === 404 || st === 429 || st >= 500){ last = {st, m, info:r.info};
+      if (st === 429) gCount(null, {what:"對話", kind: r.info && r.info.perDay ? "每日上限" : "每分鐘上限"}); else if (st >= 500) gCount(null, {what:"對話", kind:"Google 忙碌"});
+      if (st >= 500) await new Promise(res => setTimeout(res, 700)); continue; }
     throw new Error("Gemini 回傳錯誤（" + st + "）：" + m);
   }
-  if (last && last.st === 429) throw new Error("Gemini 免費次數暫時用完（試了 " + chain.length + " 個模型）：等一分鐘再試；如果是今天的額度用完，明天會重置。");
+  if (last && last.st === 429) throw new Error(last.info && last.info.perDay ? "今天的 Gemini 免費對話額度用完了（每日上限），台灣時間 " + whenAt(nextPtMidnight()) + " 重置。"
+    : "Gemini 每分鐘上限，約 " + Math.round(Math.max(10, (last.info && last.info.retry) || 40)) + " 秒後再試。");
   throw new Error("Gemini 目前忙碌，試了 " + chain.length + " 個模型都失敗，請過幾分鐘再試。Google 的訊息：" + (last ? last.m : "（無）"));
 }
 const AI_ROLES = {intro:"another engineer WJ just met during a coffee break at the conference", customer:"a customer engineer reviewing WJ's simulation results", disagree:"a project manager who wants to cut corners and disagrees with WJ", qa:"an audience member asking tough technical questions after WJ's talk", interview:"the hiring manager interviewing WJ for a senior TCAD role", teach:"a new engineer on WJ's team who keeps asking questions", smalltalk:"a friendly colleague from another company", vendor:"an EDA vendor's sales engineer", travel:"hotel, restaurant or airport staff", free:"a friendly native English speaker who is curious about WJ's work and life"};
