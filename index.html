@@ -1528,9 +1528,8 @@ const GEMINI_MODELS = [["gemini-flash-latest","Gemini Flash · 最新版（預�
 function aiModels(){ return aiProv() === "gemini" ? GEMINI_MODELS : CLAUDE_MODELS; }
 /* message content may be a string or a Claude content-block array: plain text either way */
 function msgText(c){ return typeof c === "string" ? c : (c || []).filter(b => b.type === "text").map(b => b.text).join("\n"); }
-async function callGemini(system, messages, maxTokens, model){
+async function callGemini(system, messages, maxTokens){
   const key = aiKey(); if (!key) throw new Error("NOKEY");
-  model = model || aiModel();
   /* Gemini wants alternating user/model turns: merge neighbours with the same role */
   const contents = [];
   messages.forEach(m => { const role = m.role === "assistant" ? "model" : "user"; const parts = [{text: msgText(m.content)}];
@@ -1538,25 +1537,32 @@ async function callGemini(system, messages, maxTokens, model){
     const last = contents[contents.length - 1]; if (last && last.role === role) last.parts.push(...parts); else contents.push({role, parts}); });
   /* thinking tokens count toward the output limit, so leave room for them */
   const body = {systemInstruction:{parts:[{text:system}]}, contents, generationConfig:{maxOutputTokens:(maxTokens || 4000) + 4000}};
-  let res;
-  try { res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key}, body:JSON.stringify(body)}); }
-  catch(e){ throw new Error("連不到 Gemini（generativelanguage.googleapis.com），請確認網路"); }
-  const j = await res.json().catch(() => null);
-  if (!res.ok){
-    const m = (j && j.error && j.error.message) || ("HTTP " + res.status);
-    if (res.status === 404 && model !== "gemini-2.5-flash"){ const c = aiConf(); c.gmodel = "gemini-2.5-flash"; aiSaveConf(c); return callGemini(system, messages, maxTokens, "gemini-2.5-flash"); }
-    if (res.status === 400 && /api key/i.test(m) || res.status === 401 || res.status === 403) throw new Error("Gemini API key 無效，請到設定重新輸入");
-    if (res.status === 429) throw new Error("Gemini 免費次數暫時用完：等一分鐘再試；如果是今天的額度用完，明天會重置，或到設定改用 Flash-Lite");
-    if (res.status >= 500) throw new Error("Gemini 暫時忙碌，請稍後再試");
-    throw new Error("Gemini 回傳錯誤：" + m);
+  /* busy (5xx), out of free quota (429) or retired (404): move on to the next model. Free quotas are counted per model. */
+  const chain = [...new Set([aiModel(), "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"])];
+  let last = null;
+  for (let i = 0; i < chain.length; i++){
+    const model = chain[i]; let res;
+    try { res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key}, body:JSON.stringify(body)}); }
+    catch(e){ throw new Error("連不到 Gemini（generativelanguage.googleapis.com），請確認網路"); }
+    const j = await res.json().catch(() => null);
+    if (res.ok){
+      const cand = j && j.candidates && j.candidates[0];
+      const text = cand && cand.content ? (cand.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("").trim() : "";
+      if (text){
+        /* the chosen model no longer exists: remember the one that worked */
+        if (last && last.st === 404 && i > 0){ const c = aiConf(); c.gmodel = model; aiSaveConf(c); }
+        return {text, content:[{type:"text", text}]};
+      }
+      if ((j && j.promptFeedback && j.promptFeedback.blockReason) || (cand && /SAFETY|BLOCK|PROHIBITED/.test(cand.finishReason || ""))) throw new Error("Gemini 沒有回答這個內容，換個說法再試");
+      last = {st:0, m:"沒有回傳內容"}; continue;
+    }
+    const st = res.status, m = String((j && j.error && j.error.message) || ("HTTP " + st)).slice(0, 160);
+    if ((st === 400 && /api key/i.test(m)) || st === 401 || (st === 403 && /key|permission|denied/i.test(m))) throw new Error("Gemini API key 無效，請到設定重新輸入（" + m + "）");
+    if (st === 404 || st === 429 || st >= 500){ last = {st, m}; if (st >= 500) await new Promise(r => setTimeout(r, 700)); continue; }
+    throw new Error("Gemini 回傳錯誤（" + st + "）：" + m);
   }
-  const cand = j && j.candidates && j.candidates[0];
-  const text = cand && cand.content ? (cand.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("").trim() : "";
-  if (!text){
-    if ((j && j.promptFeedback && j.promptFeedback.blockReason) || (cand && /SAFETY|BLOCK|PROHIBITED/.test(cand.finishReason || ""))) throw new Error("Gemini 沒有回答這個內容，換個說法再試");
-    throw new Error("Gemini 沒有回傳內容，請再試一次");
-  }
-  return {text, content:[{type:"text", text}]};
+  if (last && last.st === 429) throw new Error("Gemini 免費次數暫時用完（試了 " + chain.length + " 個模型）：等一分鐘再試；如果是今天的額度用完，明天會重置。");
+  throw new Error("Gemini 目前忙碌，試了 " + chain.length + " 個模型都失敗，請過幾分鐘再試。Google 的訊息：" + (last ? last.m : "（無）"));
 }
 const AI_ROLES = {intro:"another engineer WJ just met during a coffee break at the conference", customer:"a customer engineer reviewing WJ's simulation results", disagree:"a project manager who wants to cut corners and disagrees with WJ", qa:"an audience member asking tough technical questions after WJ's talk", interview:"the hiring manager interviewing WJ for a senior TCAD role", teach:"a new engineer on WJ's team who keeps asking questions", smalltalk:"a friendly colleague from another company", vendor:"an EDA vendor's sales engineer", travel:"hotel, restaurant or airport staff", free:"a friendly native English speaker who is curious about WJ's work and life"};
 const AI = {topic:"customer", custom:"", level:"B2", hide:false, hands:true, msgs:[], view:[], busy:false, err:"", started:false, ending:false, parsed:null, draft:""};
@@ -1705,7 +1711,7 @@ function renderAI(){
         </div>
         ${AI.topic === "custom" ? `<div class="field"><label for="aiCustom">用英文描述情境（誰、在哪、要談什麼）</label><input type="text" id="aiCustom" value="${esc(AI.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHands" ${AI.hands ? "checked" : ""}> 免手動：AI 說完自動打開麥克風</label>
-        ${aiProv() === "gemini" && canRec ? `<label class="row small"><input type="checkbox" id="aiEar" ${S.state.settings.ear !== false ? "checked" : ""}> 讓 Gemini 直接聽錄音（比瀏覽器辨識準，特別是口音和專業字；說完才會顯示文字）</label>` : ""}
+        ${aiProv() === "gemini" && canRec ? `<label class="row small"><input type="checkbox" id="aiEar" ${S.state.settings.ear !== false ? "checked" : ""}> Gemini 聽錄音（辨識較準）</label>` : ""}
         <label class="row small"><input type="checkbox" id="aiHide" ${AI.hide ? "checked" : ""}> 聽力模式：AI 的話先隱藏文字</label>
         ${!AI.started ? `<button class="btn primary" id="aiStartBtn">${AI.view.length ? "重新開始" : "開始對話"}：${esc(sc.zh)}</button>` : ""}`}
     </div>`;
