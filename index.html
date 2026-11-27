@@ -777,14 +777,15 @@ function micText(){ return (MIC.base + " " + MIC.fin + " " + MIC.tmp).replace(/\
 function micPaint(){
   const ta = document.getElementById("ansText"); if (ta && MIC.on) ta.value = micText();
   document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === MIC.ctx; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
-  const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? "聆聽中…說完按「說完了」" : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
+  const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? "聆聽中…說完按「說完了」" : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
 }
 function micStart(ctx, onDone){
   if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
   if (MIC.on) micStop(true);
   stopSpeech();
-  Object.assign(MIC, {ctx, base:"", fin:"", tmp:"", t0:0, t1:0, onDone, userStop:false, on:true});
-  const ta = document.getElementById("ansText"); if (ta) ta.value = "";
+  /* keep anything already typed in the box: speech is appended after it */
+  const ta = document.getElementById("ansText");
+  Object.assign(MIC, {ctx, base: ta ? ta.value.trim() : "", fin:"", tmp:"", t0:0, t1:0, onDone, userStop:false, on:true});
   const boot = () => {
     const r = new SRCls(); MIC.rec = r;
     r.lang = S.state.settings.accent; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
@@ -796,6 +797,7 @@ function micStart(ctx, onDone){
     r.onerror = ev => {
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed"){ MIC.userStop = true; MIC.on = false; toast("麥克風權限被拒絕。請在網址列左邊的權限設定允許麥克風"); micPaint(); }
       else if (ev.error === "network"){ MIC.userStop = true; MIC.on = false; toast("語音辨識需要網路連線"); micPaint(); }
+      else if (ev.error === "audio-capture"){ MIC.userStop = true; MIC.on = false; toast("找不到麥克風。請確認麥克風有接上，或直接打字回答"); micPaint(); }
       /* "no-speech" and "aborted" are normal: onend decides what to do */
     };
     r.onend = () => {
@@ -1256,7 +1258,8 @@ function qrAsk(){
     if (tok !== loopTok || QR.phase !== "ask") return;
     let n = QR_THINK[dl("speak") - 1];
     const tick = () => { const el = $("#qrCd");
-      if (tok !== loopTok || QR.phase !== "ask" || MIC.on){ clearInterval(QR.cdT); if (el) el.textContent = ""; return; }
+      const ta = $("#ansText"); const typing = ta && (ta.value.trim() || document.activeElement === ta);
+      if (tok !== loopTok || QR.phase !== "ask" || MIC.on || typing){ clearInterval(QR.cdT); if (el) el.textContent = ""; return; }
       if (n <= 0){ clearInterval(QR.cdT); if (el) el.textContent = "開口！"; if (hasSTT) micStart("qr", onMicDone("qr")); return; }
       if (el) el.textContent = "準備 " + n + " 秒"; n--; };
     tick(); QR.cdT = setInterval(tick, 1000);
@@ -1865,6 +1868,10 @@ document.addEventListener("change", e => {
   if (id === "rpHide"){ RP.hideP = e.target.checked; RP.showP = false; renderRP(); }
 });
 /* Enter = check in dictation; 1-4 = rate; Space = replay (when not typing) */
+/* typing in the answer box while the mic is on: switch to typing so speech doesn't overwrite it */
+document.addEventListener("input", e => {
+  if (e.target.id === "ansText" && MIC.on){ micStop(true); toast("已改成打字輸入"); }
+});
 document.addEventListener("keydown", e => {
   const tag = (e.target.tagName || "").toLowerCase(); const typing = tag === "textarea" || tag === "input" || tag === "select";
   if (e.target.id === "dictInput" && e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); const b = $("#dictCheck"); if (b) b.click(); return; }
@@ -1925,7 +1932,11 @@ document.addEventListener("click", e => {
   if (d.bmode){ BK.mode = d.bmode; renderBankPage(); return; }
   /* ---- speaking ---- */
   if (d.mic){ if (MIC.on && MIC.ctx === d.mic) micStop(false); else { clearInterval(QR.cdT); const el = $("#qrCd"); if (el) el.textContent = ""; micStart(d.mic, onMicDone(d.mic)); } return; }
-  if (d.submit){ const ta = $("#ansText"); const val = ta ? ta.value.trim() : ""; if (!val){ toast("先說或打出你的回答"); return; } micStop(true); submitAnswer(d.submit, val, 0); return; }
+  if (d.submit){ const ta = $("#ansText"); const val = ((ta ? ta.value : "") || (MIC.on ? micText() : "")).trim();
+    if (!val){ toast(MIC.on ? "還沒聽到你說話。請靠近麥克風再說一次，或直接在框裡打字" : "框裡還沒有內容。按 🎤 開始說，或直接在框裡打字"); return; }
+    /* if the mic produced this answer, keep its timing for the WPM numbers */
+    const ms = MIC.on && MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : 0;
+    micStop(true); submitAnswer(d.submit, val, ms); return; }
   if (d.tmode){ TK.mode = d.tmode; stopSpeech(); micStop(true); clearInterval(QR.cdT); renderTalk(); window.scrollTo(0,0); return; }
   if (d.qcat){ QR.cat = d.qcat; stopSpeech(); micStop(true); qrStart(); renderQR(); return; }
   if (d.rps){ stopSpeech(); micStop(true); rpReset(d.rps); renderRP(); return; }
