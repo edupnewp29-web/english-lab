@@ -1028,7 +1028,7 @@ function renderSettings(){
       <option value="gemini"${gem ? " selected" : ""}>Gemini · 免費</option>
       <option value="claude"${gem ? "" : " selected"}>Claude · 付費</option></select></div>
     <p class="small muted">${gem ? "Google 的 AI，免費但每天有次數上限。" : "英文最自然，按用量付費。"}</p>
-    ${!key ? `<div class="field"><label for="aiKeyIn">${gem ? "Gemini" : "Anthropic"} API key</label><input type="password" id="aiKeyIn" autocomplete="off" placeholder="${gem ? "AIza..." : "sk-ant-..."}"></div>
+    ${!key ? `<div class="field"><label for="aiKeyIn">${gem ? "Gemini" : "Anthropic"} API key</label><input type="password" id="aiKeyIn" autocomplete="off" placeholder="${gem ? "AIza... 或 AQ...（貼上整串）" : "sk-ant-..."}"></div>
       <label class="row small"><input type="checkbox" id="aiRemember" checked> 記住在這台裝置（不會進備份或雲端同步）</label>
       <button class="btn primary" id="aiKeySave">儲存</button>`
     : `<div class="row between"><span class="small">${aiProvName()} API key：…${esc(key.slice(-4))}${conf[gem ? "gkey" : "key"] ? "（已記住）" : "（只在這次開啟有效）"}</span><button class="btn small danger" id="aiKeyClear">移除</button></div>`}
@@ -1036,7 +1036,7 @@ function renderSettings(){
     ${gem ? `<details${key ? "" : " open"}><summary class="small">怎麼申請免費的 Gemini key？（約 2 分鐘）</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
       <p>1. 用瀏覽器打開 <b>aistudio.google.com</b>，用 Google 帳號登入（第一次會要你同意使用條款）。</p>
       <p>2. 點左下或右上的 <b>Get API key</b> → <b>Create API key</b>。</p>
-      <p>3. 複製那串 <b>AIza</b> 開頭的字，貼到上面的框，按「儲存」。</p>
+      <p>3. 複製那串 key（<b>AIza</b> 或 <b>AQ</b> 開頭），貼到上面的框，按「儲存」。</p>
       <p>免費、不用綁信用卡；每分鐘和每天有次數上限，用完隔天重置。<b>注意：</b>免費方案的對話內容 Google 可能拿去改進產品，不要輸入公司機密。</p>
       <p>key 只從你的瀏覽器直接送到 Google，不經過其他伺服器。手機和電腦要各輸入一次。</p></div></details>`
     : `<details><summary class="small">怎麼取得 key？要花多少錢？</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
@@ -2097,7 +2097,8 @@ document.addEventListener("click", e => {
     case "rpSave": { const t = rpScript().turns[RP.turn]; const n = addItems([{en:t[2], zh:t[1]}], "情境對練"); toast(n ? "已加入句庫" : "已經在句庫裡了"); break; }
     /* AI conversation */
     case "aiKeySave": { const k = ($("#aiKeyIn").value || "").trim(); const gem = aiProv() === "gemini"; const f = gem ? "gkey" : "key";
-      if (gem ? !/^AIza[\w-]{20,}$/.test(k) : !/^sk-ant-/.test(k)){ toast(gem ? "Gemini API key 應該以 AIza 開頭，請重新複製" : "Claude API key 應該以 sk-ant- 開頭"); return; }
+      /* Gemini keys come in more than one format (AIza…, AQ.…): only reject obvious copy mistakes */
+      if (gem ? !/^[\w.\-]{20,}$/.test(k) : !/^sk-ant-/.test(k)){ toast(gem ? "這看起來不像完整的 Gemini API key，請重新複製（不要有空白）" : "Claude API key 應該以 sk-ant- 開頭"); return; }
       const c = aiConf(); c.provider = aiProv(); if ($("#aiRemember").checked){ c[f] = k; aiSaveConf(c); AI_KEY_SESSION = ""; } else { delete c[f]; aiSaveConf(c); AI_KEY_SESSION = k; }
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
