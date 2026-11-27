@@ -773,11 +773,14 @@ function shadowLoop(text, times){
 const SRCls = window.SpeechRecognition || window.webkitSpeechRecognition;
 const hasSTT = !!SRCls;
 const MIC = {rec:null, on:false, ctx:"", base:"", fin:"", tmp:"", t0:0, t1:0, onDone:null, userStop:false};
+/* how long a pause (ms) counts as "done talking"; quick answers allow longer thinking pauses */
+const SILENCE_MS = {ai:2500, rp:2500, read:1800, qr:3500};
+function autoSend(){ return S.state.settings.autoSend !== false; }
 function micText(){ return (MIC.base + " " + MIC.fin + " " + MIC.tmp).replace(/\s+/g," ").trim(); }
 function micPaint(){
   const ta = document.getElementById("ansText"); if (ta && MIC.on) ta.value = micText();
   document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === MIC.ctx; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
-  const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? "聆聽中…說完按「說完了」" : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
+  const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "聆聽中…說完停頓一下就會自動送出" : "聆聽中…說完按「說完了」") : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
 }
 function micStart(ctx, onDone){
   if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
@@ -793,6 +796,9 @@ function micStart(ctx, onDone){
       let f = "", t = "";
       for (let i = 0; i < ev.results.length; i++){ const x = ev.results[i]; if (x.isFinal) f += " " + x[0].transcript; else t += " " + x[0].transcript; }
       MIC.fin = f; MIC.tmp = t; if (!MIC.t0) MIC.t0 = Date.now(); MIC.t1 = Date.now(); micPaint();
+      /* auto-send: once the user goes quiet for a moment, finish and submit as if "說完了" was pressed */
+      clearTimeout(MIC.silT);
+      if (autoSend() && micText()) MIC.silT = setTimeout(() => { if (MIC.on && micText()) micStop(false); }, SILENCE_MS[MIC.ctx] || 2500);
     };
     r.onerror = ev => {
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed"){ MIC.userStop = true; MIC.on = false; toast("麥克風權限被拒絕。請在網址列左邊的權限設定允許麥克風"); micPaint(); }
@@ -803,7 +809,9 @@ function micStart(ctx, onDone){
     r.onend = () => {
       /* mobile browsers end the session after a pause: keep what we have and restart until the user stops */
       MIC.base = (MIC.base + " " + MIC.fin + " " + MIC.tmp).trim(); MIC.fin = ""; MIC.tmp = "";
-      if (MIC.on && !MIC.userStop){ try { boot(); return; } catch(e){} }
+      /* with auto-send and something already said, the browser's own pause-stop counts as "done" (fewer restarts = fewer permission prompts) */
+      if (MIC.on && !MIC.userStop && !(autoSend() && micText())){ try { boot(); return; } catch(e){} }
+      clearTimeout(MIC.silT);
       const was = MIC.on; MIC.on = false; micPaint();
       if (was || MIC.userStop){ const cb = MIC.onDone; MIC.onDone = null; if (cb) cb(micText(), MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : 0); }
     };
@@ -814,6 +822,7 @@ function micStart(ctx, onDone){
 }
 /* silent=true: abort without calling onDone (used when navigating or when TTS starts) */
 function micStop(silent){
+  clearTimeout(MIC.silT);
   if (!MIC.rec){ MIC.on = false; return; }
   MIC.userStop = true; if (silent){ MIC.onDone = null; }
   MIC.on = false;
@@ -1010,6 +1019,7 @@ function renderSettings(){
       <div class="field"><label for="setNP">每日新句數</label><select id="setNP">${[4,8,12,16].map(n => `<option${set.newPhrase == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
       <div class="field"><label for="setNV">每日新字彙數</label><select id="setNV">${[3,5,8,10].map(n => `<option${set.newVocab == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
     </div>
+    <label class="row small"><input type="checkbox" id="setAutoSend" ${autoSend() ? "checked" : ""}> <b>說完自動送出</b>（停頓約 2–3 秒就送出，不用按「說完了」）</label>
     <div class="field"><label for="setVoice">語音（只套用在這台裝置）</label><select id="setVoice">${voiceOptions()}</select></div>
     <div class="row"><button class="btn small primary" id="testVoice">試聽</button><span class="small muted" id="voiceInfo">${hasTTS ? "" : "這個瀏覽器不支援語音播放"}</span></div>
     <details><summary class="small">語音太生硬？</summary>
@@ -1055,6 +1065,7 @@ function renderSettings(){
 document.addEventListener("change", e => {
   const id = e.target.id; const set = S.state.settings;
   if (id === "setAuto"){ S.state.settings.auto = e.target.checked; persist("state"); renderSettings(); toast(e.target.checked ? "已開啟自動難度" : "已關閉自動難度，改用你的設定"); }
+  if (id === "setAutoSend"){ S.state.settings.autoSend = e.target.checked; persist("state"); toast(e.target.checked ? "說完停頓會自動送出" : "說完要按「說完了」才送出"); }
   if (id === "setRate"){ set.rate = parseFloat(e.target.value); persist("state"); }
   if (id === "setAccent"){ set.accent = e.target.value; persist("state"); const sel = $("#setVoice"); if (sel) sel.innerHTML = voiceOptions(); }
   if (id === "setVoice"){ setVoicePref(e.target.value); const v = pickVoice(); const vi = $("#voiceInfo"); if (vi) vi.textContent = v ? "目前語音：" + v.name : ""; if (v) play("Hi WJ, this is how I sound now."); }
