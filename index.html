@@ -997,7 +997,7 @@ function renderHome(){
   ${mistakes.length ? `<details class="card"><summary>最近被更正的句子（${mistakes.length}）</summary><div class="list">${mistakes.map(c => `<div class="item"><button class="btn icon small soft" data-say="${esc(c.r)}" aria-label="播放">▶</button><div><div class="en">${esc(c.r)}</div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</div></div><span></span></div>`).join("")}</div></details>` : ""}`;
 }
 function renderSettings(){
-  const set = S.state.settings; const key = aiKey(); const conf = aiConf();
+  const set = S.state.settings; const key = aiKey(); const conf = aiConf(); const gem = aiProv() === "gemini";
   $("#v-settings").innerHTML = `
   <a class="btn small back" href="#home">← 回今日</a>
   <div class="card">
@@ -1023,16 +1023,26 @@ function renderSettings(){
   </div>
   <div class="card">
     <h2>AI 功能（選用）</h2>
-    <p class="small muted">輸入自己的 Anthropic API key 之後，可以用：AI 對話、寫作批改、口說改寫、產生新文章。沒有 key 其他功能都照常可用。</p>
-    ${!key ? `<div class="field"><label for="aiKeyIn">Anthropic API key</label><input type="password" id="aiKeyIn" autocomplete="off" placeholder="sk-ant-..."></div>
+    <p class="small muted">輸入 API key 之後，可以用：AI 對話、寫作批改、口說改寫、產生新文章。沒有 key 其他功能都照常可用。</p>
+    <div class="field"><label for="aiProvSel">用哪一家 AI</label><select id="aiProvSel">
+      <option value="gemini"${gem ? " selected" : ""}>Gemini · 免費</option>
+      <option value="claude"${gem ? "" : " selected"}>Claude · 付費</option></select></div>
+    <p class="small muted">${gem ? "Google 的 AI，免費但每天有次數上限。" : "英文最自然，按用量付費。"}</p>
+    ${!key ? `<div class="field"><label for="aiKeyIn">${gem ? "Gemini" : "Anthropic"} API key</label><input type="password" id="aiKeyIn" autocomplete="off" placeholder="${gem ? "AIza..." : "sk-ant-..."}"></div>
       <label class="row small"><input type="checkbox" id="aiRemember" checked> 記住在這台裝置（不會進備份或雲端同步）</label>
       <button class="btn primary" id="aiKeySave">儲存</button>`
-    : `<div class="row between"><span class="small">API key：…${esc(key.slice(-4))}${conf.key ? "（已記住）" : "（只在這次開啟有效）"}</span><button class="btn small danger" id="aiKeyClear">移除</button></div>`}
-    <div class="field"><label for="aiModelSel">模型</label><select id="aiModelSel">${AI_MODELS.map(m => `<option value="${m[0]}"${aiModel() === m[0] ? " selected" : ""}>${m[1]}</option>`).join("")}</select></div>
-    <details><summary class="small">怎麼取得 key？要花多少錢？</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+    : `<div class="row between"><span class="small">${aiProvName()} API key：…${esc(key.slice(-4))}${conf[gem ? "gkey" : "key"] ? "（已記住）" : "（只在這次開啟有效）"}</span><button class="btn small danger" id="aiKeyClear">移除</button></div>`}
+    <div class="field"><label for="aiModelSel">模型</label><select id="aiModelSel">${aiModels().map(m => `<option value="${m[0]}"${aiModel() === m[0] ? " selected" : ""}>${m[1]}</option>`).join("")}</select></div>
+    ${gem ? `<details${key ? "" : " open"}><summary class="small">怎麼申請免費的 Gemini key？（約 2 分鐘）</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+      <p>1. 用瀏覽器打開 <b>aistudio.google.com</b>，用 Google 帳號登入（第一次會要你同意使用條款）。</p>
+      <p>2. 點左下或右上的 <b>Get API key</b> → <b>Create API key</b>。</p>
+      <p>3. 複製那串 <b>AIza</b> 開頭的字，貼到上面的框，按「儲存」。</p>
+      <p>免費、不用綁信用卡；每分鐘和每天有次數上限，用完隔天重置。<b>注意：</b>免費方案的對話內容 Google 可能拿去改進產品，不要輸入公司機密。</p>
+      <p>key 只從你的瀏覽器直接送到 Google，不經過其他伺服器。手機和電腦要各輸入一次。</p></div></details>`
+    : `<details><summary class="small">怎麼取得 key？要花多少錢？</summary><div class="small" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
       <p>到 console.anthropic.com 註冊 → API Keys 建立一把 key。按用量付費，建議在 Console 設定每月花費上限。</p>
       <p>key 只從你的瀏覽器直接送到 api.anthropic.com，不經過其他伺服器。公用電腦不要勾「記住」。</p>
-      <p>大約花費：Opus 5.5 對話 20 來回約 US$0.3–0.5；Haiku 5.5 不到 US$0.03。</p></div></details>
+      <p>大約花費：Opus 5.5 對話 20 來回約 US$0.3–0.5；Haiku 5.5 不到 US$0.03。</p></div></details>`}
   </div>
   <div class="card">
     <h2>備份與還原</h2>
@@ -1356,9 +1366,45 @@ const AIK = "wj-english-lab-ai"; /* per device; never included in backups or clo
 let AI_KEY_SESSION = "";
 function aiConf(){ try { return JSON.parse(localStorage.getItem(AIK) || "{}") || {}; } catch(e){ return {}; } }
 function aiSaveConf(c){ try { localStorage.setItem(AIK, JSON.stringify(c)); } catch(e){} }
-function aiKey(){ return AI_KEY_SESSION || aiConf().key || ""; }
-function aiModel(){ return aiConf().model || "claude-opus-5-5"; }
-const AI_MODELS = [["claude-opus-5-5","Claude Opus 5.5 · 最自然（預設）"],["claude-sonnet-5-5","Claude Sonnet 5.5 · 較快"],["claude-haiku-5-5","Claude Haiku 5.5 · 最快、最便宜"]];
+/* two providers: Gemini (free tier, key "gkey") or Claude (paid, key "key"); each keeps its own key and model */
+function aiProv(){ const c = aiConf(); return c.provider || (c.key ? "claude" : "gemini"); }
+function aiProvName(){ return aiProv() === "gemini" ? "Gemini" : "Claude"; }
+function aiKey(){ const c = aiConf(); return AI_KEY_SESSION || (aiProv() === "gemini" ? c.gkey : c.key) || ""; }
+function aiModel(){ const c = aiConf(); return aiProv() === "gemini" ? (c.gmodel || "gemini-flash-latest") : (c.model || "claude-opus-5-5"); }
+const CLAUDE_MODELS = [["claude-opus-5-5","Claude Opus 5.5 · 最自然（預設）"],["claude-sonnet-5-5","Claude Sonnet 5.5 · 較快"],["claude-haiku-5-5","Claude Haiku 5.5 · 最快、最便宜"]];
+const GEMINI_MODELS = [["gemini-flash-latest","Gemini Flash · 最新版（預設）"],["gemini-flash-lite-latest","Gemini Flash-Lite · 最快，免費次數較多"],["gemini-2.5-flash","Gemini 2.5 Flash · 穩定版"]];
+function aiModels(){ return aiProv() === "gemini" ? GEMINI_MODELS : CLAUDE_MODELS; }
+/* message content may be a string or a Claude content-block array: plain text either way */
+function msgText(c){ return typeof c === "string" ? c : (c || []).filter(b => b.type === "text").map(b => b.text).join("\n"); }
+async function callGemini(system, messages, maxTokens, model){
+  const key = aiKey(); if (!key) throw new Error("NOKEY");
+  model = model || aiModel();
+  /* Gemini wants alternating user/model turns: merge neighbours with the same role */
+  const contents = [];
+  messages.forEach(m => { const role = m.role === "assistant" ? "model" : "user"; const text = msgText(m.content);
+    const last = contents[contents.length - 1]; if (last && last.role === role) last.parts[0].text += "\n" + text; else contents.push({role, parts:[{text}]}); });
+  /* thinking tokens count toward the output limit, so leave room for them */
+  const body = {systemInstruction:{parts:[{text:system}]}, contents, generationConfig:{maxOutputTokens:(maxTokens || 4000) + 4000}};
+  let res;
+  try { res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key}, body:JSON.stringify(body)}); }
+  catch(e){ throw new Error("連不到 Gemini（generativelanguage.googleapis.com），請確認網路"); }
+  const j = await res.json().catch(() => null);
+  if (!res.ok){
+    const m = (j && j.error && j.error.message) || ("HTTP " + res.status);
+    if (res.status === 404 && model !== "gemini-2.5-flash"){ const c = aiConf(); c.gmodel = "gemini-2.5-flash"; aiSaveConf(c); return callGemini(system, messages, maxTokens, "gemini-2.5-flash"); }
+    if (res.status === 400 && /api key/i.test(m) || res.status === 401 || res.status === 403) throw new Error("Gemini API key 無效，請到設定重新輸入");
+    if (res.status === 429) throw new Error("Gemini 免費次數暫時用完：等一分鐘再試；如果是今天的額度用完，明天會重置，或到設定改用 Flash-Lite");
+    if (res.status >= 500) throw new Error("Gemini 暫時忙碌，請稍後再試");
+    throw new Error("Gemini 回傳錯誤：" + m);
+  }
+  const cand = j && j.candidates && j.candidates[0];
+  const text = cand && cand.content ? (cand.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("").trim() : "";
+  if (!text){
+    if ((j && j.promptFeedback && j.promptFeedback.blockReason) || (cand && /SAFETY|BLOCK|PROHIBITED/.test(cand.finishReason || ""))) throw new Error("Gemini 沒有回答這個內容，換個說法再試");
+    throw new Error("Gemini 沒有回傳內容，請再試一次");
+  }
+  return {text, content:[{type:"text", text}]};
+}
 const AI_ROLES = {intro:"another engineer WJ just met during a coffee break at the conference", customer:"a customer engineer reviewing WJ's simulation results", disagree:"a project manager who wants to cut corners and disagrees with WJ", qa:"an audience member asking tough technical questions after WJ's talk", interview:"the hiring manager interviewing WJ for a senior TCAD role", teach:"a new engineer on WJ's team who keeps asking questions", smalltalk:"a friendly colleague from another company", vendor:"an EDA vendor's sales engineer", travel:"hotel, restaurant or airport staff", free:"a friendly native English speaker who is curious about WJ's work and life"};
 const AI = {topic:"customer", custom:"", level:"B2", hide:false, hands:true, msgs:[], view:[], busy:false, err:"", started:false, ending:false, parsed:null, draft:""};
 function aiScenario(){
@@ -1367,6 +1413,7 @@ function aiScenario(){
   const t = TOPICS.find(x => x.id === AI.topic) || TOPICS[0]; return {zh:t.zh, en:t.en, role:AI_ROLES[t.id] || "the other person in this scenario"};
 }
 async function callClaude(system, messages, maxTokens){
+  if (aiProv() === "gemini") return callGemini(system, messages, maxTokens);
   const key = aiKey(); if (!key) throw new Error("NOKEY");
   const model = aiModel();
   const body = {model, max_tokens: maxTokens || 4000, system, messages, output_config:{effort:"low"}};
@@ -1474,8 +1521,8 @@ function renderAI(){
   const settings = `
     <div class="card">
       <div class="row between"><h2>AI 對話</h2><span class="label">${esc(aiModel())}</span></div>
-      ${!key ? `<p class="small">跟 Claude 用說的一來一往對話：它扮演客戶、PM、面試官，每一句都告訴你怎麼說更自然，卡住時可以看提示。</p>
-        <a class="btn primary" href="#settings">先到設定輸入 API key</a>
+      ${!key ? `<p class="small">跟 AI 用說的一來一往對話：它扮演客戶、PM、面試官，每一句都告訴你怎麼說更自然，卡住時可以看提示。</p>
+        <a class="btn primary" href="#settings">先到設定輸入 API key（Gemini 免費）</a>
         <p class="small muted">沒有 API key？可以用 <button class="btn small" data-tmode="voice">Voice 課</button>：複製 prompt 到 Claude App 的 voice mode 上課，課後把回饋貼回來。</p>`
       : `<div class="grid2">
           <div class="field"><label for="aiTopic">情境</label><select id="aiTopic">${TOPICS.map(x => `<option value="${x.id}"${AI.topic === x.id ? " selected" : ""}>${x.zh}</option>`).join("")}<option value="free"${AI.topic === "free" ? " selected" : ""}>自由聊天</option><option value="custom"${AI.topic === "custom" ? " selected" : ""}>自訂情境…</option></select></div>
@@ -1862,7 +1909,8 @@ document.addEventListener("change", e => {
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
   if (id === "aiHide"){ AI.hide = e.target.checked; AI.view.forEach(v => { if (v.who === "ai") v.show = !AI.hide; }); renderAI(); }
-  if (id === "aiModelSel"){ c.model = e.target.value; aiSaveConf(c); toast("已改用 " + e.target.value); }
+  if (id === "aiModelSel"){ if (aiProv() === "gemini") c.gmodel = e.target.value; else c.model = e.target.value; aiSaveConf(c); toast("已改用 " + e.target.value); }
+  if (id === "aiProvSel"){ c.provider = e.target.value; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; renderSettings(); toast("已改用 " + aiProvName()); }
   if (id === "lqSlow"){ LN.slow = e.target.checked; }
   if (id === "rdLevel"){ RD.level = e.target.value; RD.levelSet = true; }
   if (id === "rpHide"){ RP.hideP = e.target.checked; RP.showP = false; renderRP(); }
@@ -2048,10 +2096,11 @@ document.addEventListener("click", e => {
     case "rpAgain": rpReset(); renderRP(); break;
     case "rpSave": { const t = rpScript().turns[RP.turn]; const n = addItems([{en:t[2], zh:t[1]}], "情境對練"); toast(n ? "已加入句庫" : "已經在句庫裡了"); break; }
     /* AI conversation */
-    case "aiKeySave": { const k = ($("#aiKeyIn").value || "").trim(); if (!/^sk-ant-/.test(k)){ toast("API key 應該以 sk-ant- 開頭"); return; }
-      const c = aiConf(); if ($("#aiRemember").checked){ c.key = k; aiSaveConf(c); AI_KEY_SESSION = ""; } else { delete c.key; aiSaveConf(c); AI_KEY_SESSION = k; }
+    case "aiKeySave": { const k = ($("#aiKeyIn").value || "").trim(); const gem = aiProv() === "gemini"; const f = gem ? "gkey" : "key";
+      if (gem ? !/^AIza[\w-]{20,}$/.test(k) : !/^sk-ant-/.test(k)){ toast(gem ? "Gemini API key 應該以 AIza 開頭，請重新複製" : "Claude API key 應該以 sk-ant- 開頭"); return; }
+      const c = aiConf(); c.provider = aiProv(); if ($("#aiRemember").checked){ c[f] = k; aiSaveConf(c); AI_KEY_SESSION = ""; } else { delete c[f]; aiSaveConf(c); AI_KEY_SESSION = k; }
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
-    case "aiKeyClear": { const c = aiConf(); delete c.key; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
+    case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "aiStartBtn": aiStart(); break;
     case "aiEndBtn": aiEnd(); break;
   }
