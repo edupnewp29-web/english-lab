@@ -203,6 +203,7 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
   <section class="view" id="v-bank" data-view="bank"></section>
   <section class="view" id="v-settings" data-view="settings"></section>
   <section class="view" id="v-scores" data-view="scores"></section>
+  <section class="view" id="v-daily" data-view="daily"></section>
 </main>
 
 <nav class="tabs" aria-label="主選單"><div class="in">
@@ -554,9 +555,9 @@ VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],z
 /* ================= STATE & STORAGE ================= */
 function defaults(){ return {
   state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5,auto:true},newToday:{d:"",phrase:0,vocab:0},
-    lv:{listen:{lv:2,since:0},speak:{lv:2,since:0},read:{lv:2,since:0},write:{lv:2,since:0},vocab:{lv:2,since:0}}},
-  custom:{items:[], articles:[], del:{}},
-  log:{lessons:[], speak:[], done:{}, write:[], time:{}, tdev:{}, score:[]}
+    lv:{listen:{lv:2,since:0},speak:{lv:2,since:0},read:{lv:2,since:0},write:{lv:2,since:0},vocab:{lv:2,since:0},gram:{lv:2,since:0}}, gsrs:{}, mcat:{}},
+  custom:{items:[], articles:[], del:{}, lessons:[]},
+  log:{lessons:[], speak:[], done:{}, write:[], time:{}, tdev:{}, score:[], mis:[]}
 };}
 let S = defaults();
 const LS_KEY = "wj-english-lab-v1";
@@ -572,14 +573,16 @@ function merge(j){
     S.state.newToday = Object.assign(defaults().state.newToday, st.newToday || {});
     S.state.lv = Object.assign(defaults().state.lv, st.lv || {});
     if (!S.state.srs || typeof S.state.srs !== "object") S.state.srs = {};
+    if (!S.state.gsrs || typeof S.state.gsrs !== "object") S.state.gsrs = {};
+    if (!S.state.mcat || typeof S.state.mcat !== "object") S.state.mcat = {};
   }
   if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : [],
-    del: j.custom.del && typeof j.custom.del === "object" ? clone(j.custom.del) : {}};
+    del: j.custom.del && typeof j.custom.del === "object" ? clone(j.custom.del) : {}, lessons: Array.isArray(j.custom.lessons) ? clone(j.custom.lessons) : []};
   if (j.log && typeof j.log === "object"){
     S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : [],
       done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : [],
       time: j.log.time && typeof j.log.time === "object" && !Array.isArray(j.log.time) ? clone(j.log.time) : {},
-      score: Array.isArray(j.log.score) ? clone(j.log.score) : [],
+      score: Array.isArray(j.log.score) ? clone(j.log.score) : [], mis: Array.isArray(j.log.mis) ? clone(j.log.mis) : [],
       tdev: j.log.tdev && typeof j.log.tdev === "object" && !Array.isArray(j.log.tdev) ? clone(j.log.tdev) : null};
     /* study time is kept per device so two devices used on the same day add up; older data belongs to this device */
     if (!S.log.tdev) S.log.tdev = {[DEV]: clone(S.log.time)};
@@ -593,7 +596,7 @@ function logWrite(rec){ S.log.write.push(Object.assign({d: today(), t: Date.now(
 /* ================= SCORES & LEVELS =================
    Every exercise gives a 0-100 score for one skill. Each skill has a level 1-5.
    Level up: >= 6 attempts at this level and the last 6 average >= 85. Level down: >= 4 attempts and the last 4 average < 50. */
-const SKN = {listen:"聽力", speak:"口說", read:"閱讀", write:"寫作", vocab:"字彙"};
+const SKN = {listen:"聽力", speak:"口說", read:"閱讀", write:"寫作", vocab:"字彙", gram:"文法"};
 const LV_NAME = ["入門","基礎","中級","中高","進階"], LV_CEFR = ["A2","B1","B2","B2+","C1"];
 const LV_RATE = [0.75, 0.85, 0.95, 1.05, 1.15];
 const UP_N = 6, UP_AVG = 85, DOWN_N = 4, DOWN_AVG = 50;
@@ -720,7 +723,8 @@ function mergePart(p, a, b){
   if (!b) return a; if (!a) return b;
   if (p === "state"){
     const o = clone(a);   /* settings stay this device's own */
-    const srs = Object.assign({}, b.srs || {}); Object.entries(a.srs || {}).forEach(([k, v]) => { const r = srs[k]; if (!r || (v.last || 0) >= (r.last || 0)) srs[k] = v; }); o.srs = srs;
+    const latest = (x, y) => { const m = Object.assign({}, y || {}); Object.entries(x || {}).forEach(([k, v]) => { const r = m[k]; if (!r || (v.last || 0) >= (r.last || 0)) m[k] = v; }); return m; };
+    o.srs = latest(a.srs, b.srs); o.gsrs = latest(a.gsrs, b.gsrs); o.mcat = Object.assign({}, b.mcat || {}, a.mcat || {});
     o.lv = {}; new Set([...Object.keys(a.lv || {}), ...Object.keys(b.lv || {})]).forEach(k => { const x = (a.lv || {})[k], y = (b.lv || {})[k]; o.lv[k] = !y ? x : !x ? y : (y.since || 0) > (x.since || 0) ? y : x; });
     const sa = a.streak || {}, sb = b.streak || {}; o.streak = (sb.last || "") > (sa.last || "") || (sb.last === sa.last && (sb.count || 0) > (sa.count || 0)) ? sb : sa;
     const na = a.newToday || {}, nb = b.newToday || {};
@@ -733,11 +737,12 @@ function mergePart(p, a, b){
     [...(a.items || []), ...(b.items || [])].forEach(it => { if (!it || del[it.id] || byId.has(it.id)) return; const en = String(it.en || "").trim().toLowerCase();
       if (seenEn.has(en)) return; seenEn.add(en); byId.set(it.id, 1); items.push(it); });
     const arts = new Map(); [...(b.articles || []), ...(a.articles || [])].forEach(x => { if (x && !del[x.id]) arts.set(x.id, x); });
-    return {items, articles: [...arts.values()].slice(-20), del};
+    const les = new Map(); [...(b.lessons || []), ...(a.lessons || [])].forEach(x => { if (x && x.id) les.set(x.id, x); });
+    return {items, articles: [...arts.values()].slice(-20), del, lessons: [...les.values()].sort((x, y) => String(x.date || "").localeCompare(String(y.date || ""))).slice(-30)};
   }
   if (p === "write") return {w: unionRecs(a.w, b.w, 300)};
   /* log */
-  const o = {lessons: unionRecs(a.lessons, b.lessons), speak: unionRecs(a.speak, b.speak, 500), score: unionRecs(a.score, b.score, 3000), done: Object.assign({}, b.done || {}), tdev: {}};
+  const o = {lessons: unionRecs(a.lessons, b.lessons), speak: unionRecs(a.speak, b.speak, 500), score: unionRecs(a.score, b.score, 3000), mis: unionRecs(a.mis, b.mis, 800), done: Object.assign({}, b.done || {}), tdev: {}};
   Object.entries(a.done || {}).forEach(([k, v]) => { const r = o.done[k]; if (!r || (v.d || "") > (r.d || "") || (v.d === r.d && (v.s || 0) >= (r.s || 0))) o.done[k] = v; });
   [a.tdev || {}, b.tdev || {}].forEach(src => Object.entries(src).forEach(([dev, days]) => { const t = o.tdev[dev] || (o.tdev[dev] = {});
     Object.entries(days || {}).forEach(([d, x]) => { const y = t[d] || (t[d] = {}); Object.entries(x || {}).forEach(([k, v]) => { y[k] = Math.max(y[k] || 0, +v || 0); }); }); }));
@@ -745,13 +750,13 @@ function mergePart(p, a, b){
 }
 function partGet(p){
   if (p === "state") return S.state; if (p === "custom") return S.custom; if (p === "write") return {w: S.log.write};
-  const L = S.log; return {lessons: L.lessons, speak: L.speak, score: L.score, done: L.done, tdev: L.tdev};
+  const L = S.log; return {lessons: L.lessons, speak: L.speak, score: L.score, mis: L.mis, done: L.done, tdev: L.tdev};
 }
 function partApply(p, v){
-  if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); }
-  else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}};
+  if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); S.state.lv = Object.assign(defaults().state.lv, S.state.lv || {}); }
+  else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || []};
   else if (p === "write") S.log.write = v.w || [];
-  else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
+  else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], mis: v.mis || [], done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
 }
 /* ---- Firebase ---- */
 let FB = null, fbUnsubs = [], fbLast = {};
@@ -1015,7 +1020,7 @@ function micPaint(){
   const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "聆聽中…說完停頓一下就會自動送出" : "聆聽中…說完按「說完了」") : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
 }
 function micStart(ctx, onDone){
-  if (["ai","rp","qr","read"].includes(ctx) && earOn()){ recStart(ctx, onDone); return true; }
+  if (["ai","rp","qr","read","gram"].includes(ctx) && earOn()){ recStart(ctx, onDone); return true; }
   if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
   if (MIC.on) micStop(true);
   MIC.mode = "stt";
@@ -1132,7 +1137,7 @@ async function recTranscribe(blob, ms, ctx, onDone, tk){
     const audio = await makeAudioPart(blob);
     const out = await callGemini(STT_SYS, [{role:"user", content:"Transcribe this recording.", audio}], 400);
     REC.busy = false;
-    if (tk !== REC.tk || currentView() !== "talk" && currentView() !== "listen") return;   /* a newer recording started, or the page changed */
+    if (tk !== REC.tk || !["talk","listen","write"].includes(currentView())) return;   /* a newer recording started, or the page changed */
     const text = out.text.replace(/^["“]|["”]$/g, "").trim();
     if (st()) st().textContent = "";
     if (ta() && text) ta().value = text;
@@ -1274,7 +1279,7 @@ function align(target, input){
 }
 
 /* ================= ROUTING ================= */
-const VIEWS = ["home","listen","talk","read","write","bank","settings","scores"];
+const VIEWS = ["home","listen","talk","read","write","bank","settings","scores","daily"];
 /* old links keep working */
 const ALIAS = {practice:["listen"], vocab:["bank"], lesson:["talk"]};
 function currentView(){ const h = (location.hash || "").replace("#",""); if (ALIAS[h]) return ALIAS[h][0]; return VIEWS.includes(h) ? h : "home"; }
@@ -1297,6 +1302,7 @@ function show(){
   if (v === "bank") renderBankPage();
   if (v === "settings") renderSettings();
   if (v === "scores") renderScores();
+  if (v === "daily") renderDaily();
   window.scrollTo(0,0);
 }
 window.addEventListener("hashchange", show);
@@ -1336,6 +1342,8 @@ function renderHome(){
     <div><b>${sp.length}</b><span>今天開口</span></div>
     <div><b>${Math.round(((S.log.time[today()] || {}).all || 0) / 60)}</b><span>今天分鐘</span></div>
   </div></div>
+  ${lessonsCard()}
+  ${smartCard()}
   ${scoreCard()}
   ${timeCard()}
   ${mistakes.length ? `<details class="card"><summary>最近被更正的句子（${mistakes.length}）</summary><div class="list">${mistakes.map(c => `<div class="item"><button class="btn icon small soft" data-say="${esc(c.r)}" aria-label="播放">▶</button><div><div class="en">${esc(c.r)}</div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(c.w)}</div></div><span></span></div>`).join("")}</div></details>` : ""}`;
@@ -1343,7 +1351,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v4.7", APP_DATE = "2026-11-27";
+const APP_VERSION = "v5.0", APP_DATE = "2026-11-27";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1738,6 +1746,7 @@ function submitAnswer(ctx, text, ms){
     RP.res.score = addScore("speak", "情境對練", st.wpm ? RP.res.cov * 70 + fluencyScore(st, Math.max(6, wordCount(t[2]) * 0.7)) * 0.3 : RP.res.cov * 100);
     logSpeak({k:"rp", id:rpScript().id + "-" + RP.turn, w:st.words, wpm:st.wpm, f:st.fill, cov:RP.res.cov}); renderRP(); }
   else if (ctx === "read"){ const it = PR.queue[PR.idx]; if (!it) return; const r = align(it.en, text); PR.read = {id:it.id, acc:r.acc, ops:r.ops}; addScore("speak", "跟讀", r.acc * 100); logSpeak({k:"read", id:it.id, acc:Math.round(r.acc*100)/100}); renderPractice(); }
+  else if (ctx === "gram"){ if (WR.mode === "review") rvAnswer(text); else grAnswer(text); }
   else if (ctx === "ai"){ const st = speechStats(text, ms); if (ms) logSpeak({k:"ai", w:st.words, wpm:st.wpm, f:st.fill}); else logSpeak({k:"ai", w:st.words}); aiSend(text); }
 }
 
@@ -2004,10 +2013,10 @@ WJ speaks his turns. Each one arrives either as an audio recording or as text fr
 
 Answer in exactly this format, four lines, nothing else:
 HEARD: <what WJ actually said in his last turn. From audio: transcribe it faithfully, keeping his own grammar and word choices (do not fix them here), and spell technical terms correctly. From recognized text: when it is garbled, reconstruct the words he most likely said, still keeping his grammar.>
-FIX: <the HEARD sentence> => <a corrected, more natural version>
+FIX: <the HEARD sentence> => <a corrected, more natural version> [tag]
 REPLY: <what you say next, in character>
 HINT: <one natural sentence WJ could say next>
-FIX is only for real grammar or word-choice problems in what WJ said, never for recognition errors, punctuation or capitalization. Write "FIX: none" when there is no real problem. For your first turn write "HEARD: none" and "FIX: none".`;
+FIX is only for real grammar or word-choice problems in what WJ said, never for recognition errors, punctuation or capitalization. End a FIX line with the main mistake type in brackets, one of: [art] articles, [num] plural/uncountable, [tense], [agree] subject-verb agreement, [prep] prepositions, [qword] question word order, [conj] conjunctions, [comp] comparatives, [pass] passive voice, [cn] Chinglish/literal translation, [word] word choice, [other]. Write "FIX: none" when there is no real problem. For your first turn write "HEARD: none" and "FIX: none".`;
 }
 function parseAI(text){
   const o = {heard:"", fix:null, reply:"", hint:""}; let cur = null;
@@ -2015,7 +2024,7 @@ function parseAI(text){
     const s = line.trim().replace(/\*\*/g, ""); let m;
     if ((m = s.match(/^HEARD\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim().replace(/^["“]|["”]$/g, ""); if (v && !/^none\.?$/i.test(v)) o.heard = v; return; }
     if ((m = s.match(/^FIX\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim(); const mm = v.match(/^(.+?)\s*(?:=>|→|->)\s*(.+)$/);
-      if (mm && !/^none\b/i.test(v)) o.fix = {w: mm[1].replace(/^["“]|["”]$/g, ""), r: mm[2].replace(/^["“]|["”]$/g, "")}; }
+      if (mm && !/^none\b/i.test(v)){ const tg = tagOf(mm[2]); o.fix = {w: mm[1].replace(/^["“]|["”]$/g, ""), r: tg.text.replace(/^["“]|["”]$/g, ""), c: tg.tag}; } }
     else if ((m = s.match(/^REPLY\s*[:：]\s*(.*)$/i))){ o.reply = m[1]; cur = "reply"; }
     else if ((m = s.match(/^HINT\s*[:：]\s*(.*)$/i))){ o.hint = m[1]; cur = "hint"; }
     else if (s && cur){ o[cur] += " " + s; }
@@ -2042,7 +2051,7 @@ async function aiTurn(){
       else if (p.heard && normText(p.heard) !== normText(prev.text)){ prev.raw = prev.text; prev.text = p.heard; if (um && um.role === "user") um.content = p.heard; }
       addScore("speak", "AI 對話", p.fix ? 60 : 100);
     }
-    if (p.fix){ for (let i = AI.view.length - 1; i >= 0; i--) if (AI.view[i].who === "me"){ AI.view[i].fix = p.fix; break; } }
+    if (p.fix){ for (let i = AI.view.length - 1; i >= 0; i--) if (AI.view[i].who === "me"){ AI.view[i].fix = p.fix; break; } addMistake("AI 對話", p.fix.w, p.fix.r, p.fix.c); }
     AI.view.push({who:"ai", text:p.reply, hint:p.hint, showHint:false, show:!AI.hide});
     AI.busy = false; renderAI();
     aiSpeak(p.reply, () => { if (!AI.hands || !AI.started || AI.busy || currentView() !== "talk" || TK.mode !== "ai") return; micStart("ai", onMicDone("ai")); });
@@ -2284,12 +2293,334 @@ Each paragraph is 60-90 words, one line each. Give 8 to 10 WORD lines and 3 Q li
   RD.gen = false; if (currentView() === "read") renderRead();
 }
 
+/* ================= GRAMMAR =================
+   Ten error types that are common for Chinese speakers. Built-in question ids (gr1…) are fixed: progress is stored by id.
+   t "mc": fill the blank(s) "___" (options for several blanks are separated by " / "), a = index of the right option.
+   t "fix": the sentence is wrong; a = the right sentence, or a list of accepted ones. */
+const GCATS = {art:"冠詞 a/the", num:"單複數・不可數", tense:"時態", agree:"主詞動詞一致", prep:"介系詞", qword:"問句語序", conj:"連接詞", comp:"比較級", pass:"被動語態", cn:"中式英文", word:"用字搭配", other:"其他"};
+const GTAGS = Object.keys(GCATS);
+const GRAMMAR = [
+ {id:"gr1",c:"art",t:"mc",q:"We ran ___ simulation yesterday, and ___ simulation showed a leakage problem.",o:["a / the","the / a","a / a","— / the"],a:0,zh:"第一次提到用 a，再次提到同一個東西用 the。"},
+ {id:"gr2",c:"art",t:"fix",q:"I am TCAD engineer at UMC.",a:"I am a TCAD engineer at UMC.",zh:"職業名稱前面要加 a/an。"},
+ {id:"gr3",c:"art",t:"mc",q:"She has ___ MBA from ___ university in the US.",o:["an / a","a / an","an / an","a / a"],a:0,zh:"看開頭的「發音」：MBA 唸 em-，用 an；university 唸 you-，用 a。"},
+ {id:"gr4",c:"art",t:"fix",q:"The leakage is lowest at the room temperature.",a:"The leakage is lowest at room temperature.",zh:"room temperature 是固定說法，不加 the。"},
+ {id:"gr5",c:"art",t:"mc",q:"___ yield of this lot is better than we expected.",o:["The","A","An","(不加)"],a:0,zh:"特定的「這批的良率」，用 the。"},
+ {id:"gr6",c:"num",t:"fix",q:"We need more informations about the process.",a:"We need more information about the process.",zh:"information 不可數，沒有複數形。"},
+ {id:"gr7",c:"num",t:"mc",q:"How many ___ did you run for this split?",o:["wafers","wafer","wafer's","waferes"],a:0,zh:"how many + 可數名詞複數。"},
+ {id:"gr8",c:"num",t:"fix",q:"The equipments in Fab 12 are very new.",a:["The equipment in Fab 12 is very new."],zh:"equipment 不可數，動詞也要用單數 is。"},
+ {id:"gr9",c:"num",t:"mc",q:"We got a lot of ___ from the customer.",o:["feedback","feedbacks","a feedback","many feedback"],a:0,zh:"feedback 不可數：a lot of feedback / some feedback。"},
+ {id:"gr10",c:"num",t:"fix",q:"One of the device have a higher threshold voltage.",a:"One of the devices has a higher threshold voltage.",zh:"one of the + 複數名詞；主詞是 one，動詞用單數 has。"},
+ {id:"gr11",c:"tense",t:"mc",q:"I ___ at this company since 2010.",o:["have worked","work","worked","am working"],a:0,zh:"since + 時間點，從過去持續到現在，用現在完成式。"},
+ {id:"gr12",c:"tense",t:"fix",q:"Yesterday we discuss the calibration with the customer.",a:"Yesterday we discussed the calibration with the customer.",zh:"有 yesterday 要用過去式。"},
+ {id:"gr13",c:"tense",t:"mc",q:"We ___ the new model last week, and it matches the data well.",o:["finished","have finished","finish","had finish"],a:0,zh:"有明確的過去時間（last week）用過去式，不用現在完成式。"},
+ {id:"gr14",c:"tense",t:"fix",q:"I already send the report to my manager.",a:["I have already sent the report to my manager.","I already sent the report to my manager."],zh:"already 常和現在完成式一起用（美式口語也可用過去式），但不能用現在式 send。"},
+ {id:"gr15",c:"tense",t:"mc",q:"By the time the customer called, we ___ the simulation.",o:["had finished","have finished","finish","were finish"],a:0,zh:"在過去某時間點之前已完成，用過去完成式 had + p.p.。"},
+ {id:"gr16",c:"agree",t:"mc",q:"The results of the simulation ___ promising.",o:["are","is","be","was being"],a:0,zh:"主詞是 results（複數），不是 simulation。"},
+ {id:"gr17",c:"agree",t:"fix",q:"Each engineer have their own license.",a:["Each engineer has their own license.","Each engineer has his or her own license."],zh:"each + 單數名詞，動詞用單數 has。"},
+ {id:"gr18",c:"agree",t:"fix",q:"He don't agree with our proposal.",a:"He doesn't agree with our proposal.",zh:"第三人稱單數用 doesn't。"},
+ {id:"gr19",c:"agree",t:"mc",q:"Everyone in the team ___ to join the review.",o:["needs","need","are needing","have need"],a:0,zh:"everyone 視為單數。"},
+ {id:"gr20",c:"agree",t:"mc",q:"The list of open issues ___ getting longer.",o:["is","are","were","have"],a:0,zh:"主詞是 the list（單數），of open issues 只是修飾。"},
+ {id:"gr21",c:"prep",t:"mc",q:"The meeting is ___ Monday ___ 3 p.m.",o:["on / at","in / at","at / on","on / in"],a:0,zh:"星期幾用 on，幾點用 at。"},
+ {id:"gr22",c:"prep",t:"fix",q:"We will discuss about the schedule tomorrow.",a:"We will discuss the schedule tomorrow.",zh:"discuss 是及物動詞，後面直接接受詞，不加 about。"},
+ {id:"gr23",c:"prep",t:"mc",q:"I'm responsible ___ the device simulation team.",o:["for","of","to","with"],a:0,zh:"be responsible for。"},
+ {id:"gr24",c:"prep",t:"mc",q:"The yield depends ___ the implant dose.",o:["on","of","to","from"],a:0,zh:"depend on。"},
+ {id:"gr25",c:"prep",t:"fix",q:"Please reply me by Friday.",a:["Please reply to me by Friday.","Please reply by Friday."],zh:"reply 要加 to：reply to someone。"},
+ {id:"gr26",c:"qword",t:"fix",q:"Can you tell me what is the problem?",a:"Can you tell me what the problem is?",zh:"句中的問句（間接問句）要用直述句語序：what the problem is。"},
+ {id:"gr27",c:"qword",t:"mc",q:"___ did the simulation take?",o:["How long","How much long","What long","How many time"],a:0,zh:"問花多久時間：How long did it take?"},
+ {id:"gr28",c:"qword",t:"fix",q:"Why the yield is so low?",a:"Why is the yield so low?",zh:"直接問句要把 be 動詞放到主詞前面。"},
+ {id:"gr29",c:"qword",t:"mc",q:"Do you know when ___?",o:["the meeting starts","does the meeting start","starts the meeting","the meeting does start"],a:0,zh:"Do you know + 間接問句，用直述句語序。"},
+ {id:"gr30",c:"qword",t:"fix",q:"You have checked the mesh?",a:"Have you checked the mesh?",zh:"正式的問句要倒裝（口語用上揚語調可以，書面要倒裝）。"},
+ {id:"gr31",c:"conj",t:"fix",q:"Although the model is simple, but it matches the data.",a:["Although the model is simple, it matches the data.","The model is simple, but it matches the data."],zh:"although 和 but 不能在同一句一起用，二選一。"},
+ {id:"gr32",c:"conj",t:"mc",q:"___ the delay, we still met the deadline.",o:["Despite","Although","Because","Even"],a:0,zh:"despite + 名詞；although + 子句（主詞＋動詞）。"},
+ {id:"gr33",c:"conj",t:"fix",q:"Because the leakage was high, so we changed the doping.",a:["Because the leakage was high, we changed the doping.","The leakage was high, so we changed the doping."],zh:"because 和 so 不能同時用，二選一。"},
+ {id:"gr34",c:"conj",t:"mc",q:"We will start the split ___ the customer confirms the spec.",o:["once","during","despite","unless that"],a:0,zh:"once = 一旦…就…，後面接子句。"},
+ {id:"gr35",c:"conj",t:"mc",q:"The model is accurate; ___, it is too slow for production use.",o:["however","but","although","so"],a:0,zh:"分號後面接轉折用 however（後面加逗號）。"},
+ {id:"gr36",c:"comp",t:"fix",q:"The new process is more better than the old one.",a:["The new process is much better than the old one.","The new process is better than the old one."],zh:"better 已經是比較級，不能再加 more；要加強用 much。"},
+ {id:"gr37",c:"comp",t:"mc",q:"This node is ___ the previous one.",o:["twice as dense as","two times denser","as dense twice as","more twice dense than"],a:0,zh:"倍數比較：twice / three times as … as。"},
+ {id:"gr38",c:"comp",t:"mc",q:"This is ___ result we have ever seen.",o:["the best","the better","best","the most good"],a:0,zh:"have ever seen 搭配最高級 the best。"},
+ {id:"gr39",c:"comp",t:"fix",q:"The leakage is more lower at low temperature.",a:["The leakage is lower at low temperature.","The leakage is much lower at low temperature."],zh:"lower 已經是比較級，不加 more。"},
+ {id:"gr40",c:"comp",t:"mc",q:"The more data we collect, ___ our model becomes.",o:["the more accurate","more accurate","the most accurate","the accurater"],a:0,zh:"the 比較級…, the 比較級…（越…就越…）。"},
+ {id:"gr41",c:"pass",t:"mc",q:"The wafers ___ to the customer last Friday.",o:["were shipped","shipped","were ship","have shipped"],a:0,zh:"晶圓是「被」寄出：were + 過去分詞。"},
+ {id:"gr42",c:"pass",t:"fix",q:"The problem was happened during the anneal.",a:"The problem happened during the anneal.",zh:"happen 是不及物動詞，沒有被動語態。"},
+ {id:"gr43",c:"pass",t:"mc",q:"The new tool ___ next month.",o:["will be installed","will install","is install","installs"],a:0,zh:"機台是「被」安裝：will be + 過去分詞。"},
+ {id:"gr44",c:"pass",t:"fix",q:"This paper was publish at IEDM 2025.",a:["This paper was published at IEDM 2025.","This paper was published in IEDM 2025."],zh:"被動語態要用過去分詞 published。"},
+ {id:"gr45",c:"pass",t:"mc",q:"Our results ___ by three other groups.",o:["have been confirmed","have confirmed","were confirm","confirmed"],a:0,zh:"結果是「被」確認：have been + 過去分詞。"},
+ {id:"gr46",c:"cn",t:"fix",q:"I very like this new tool.",a:["I really like this new tool.","I like this new tool very much."],zh:"very 不能直接修飾動詞，改用 really like 或 like … very much。"},
+ {id:"gr47",c:"cn",t:"fix",q:"We have no enough time to finish it.",a:["We don't have enough time to finish it.","We do not have enough time to finish it."],zh:"「沒有足夠的」= don't have enough。"},
+ {id:"gr48",c:"cn",t:"mc",q:"Let me ___ you the latest result.",o:["show","see","look","let see"],a:0,zh:"給你看 = show you（不是 let you see 的直譯）。"},
+ {id:"gr49",c:"cn",t:"fix",q:"The price of the tool is very expensive.",a:["The tool is very expensive.","The price of the tool is very high."],zh:"price 用 high/low；東西本身才說 expensive。"},
+ {id:"gr50",c:"cn",t:"fix",q:"I will open a meeting with the customer later.",a:["I will have a meeting with the customer later.","I have a meeting with the customer later."],zh:"「開會」是 have / hold a meeting，open a meeting 是直譯。"}
+];
+/* "a / the" options fill the blanks one by one; "—" and "(不加)" mean nothing */
+function gFill(q, opt){
+  const parts = String(opt).split(/\s*\/\s*/); let i = 0;
+  return q.replace(/___/g, () => { const p = parts[Math.min(i++, parts.length - 1)]; return p === "—" || p === "(不加)" ? "" : p; })
+    .replace(/\s+([,.?!;])/g, "$1").replace(/\s{2,}/g, " ").trim().replace(/^[a-z]/, c => c.toUpperCase());
+}
+function gAnswers(g){ return g.t === "mc" ? [gFill(g.q, g.o[g.a])] : [].concat(g.a); }
+function gCheck(g, ans){
+  if (g.t === "mc") return {ok: +ans === +g.a};
+  const typed = String(ans || "").trim(), opts = gAnswers(g); let best = null;
+  for (const a of opts){ const r = align(a, typed); if (!best || r.acc > best.acc) best = Object.assign({ref:a}, r); }
+  return {ok: opts.some(a => normText(a) === normText(typed)) || (best && best.acc >= 0.95), best};
+}
+/* review schedule for grammar questions and mistakes lives in state.gsrs (separate from the sentence SRS) */
+function gMark(id, ok){
+  const s = S.state.gsrs[id], ns = nextState(s, ok ? 2 : 0);
+  S.state.gsrs[id] = {b:ns.b, due:ns.due, n:(s ? s.n : 0) + 1, last:Date.now()}; persist("state");
+}
+/* shared question body for grammar practice and smart review */
+function gBody(g, ans, r){
+  const right = gAnswers(g)[0];
+  const q = g.t === "mc"
+    ? `<div class="sentence">${esc(g.q).replace(/___/g, "＿＿＿")}</div>
+       <div style="display:flex;flex-direction:column;gap:8px">${g.o.map((o, i) => `<button class="btn opt${r ? (i === +g.a ? " right" : i === +ans ? " wrong" : "") : ""}" data-gopt="${i}" ${r ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>`
+    : `<p class="small muted">這句有錯，請改成正確的句子（打字或用說的）。</p><div class="sentence">${esc(g.q)}</div>
+       ${r ? `<div class="field"><span class="label">你的答案</span><p>${esc(ans || "（空白）")}</p></div>${r.best && !r.ok ? `<div class="diff">${r.best.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>` : ""}`
+           : answerBox("gram", "打出正確的句子，或按麥克風用說的")}`;
+  return `<span class="label">${esc(GCATS[g.c] || "文法")}</span>${q}
+    ${r ? `<div class="fb ${r.ok ? "good" : "bad"}"><b>${r.ok ? "✓ 正確" : "✗ 正確答案"}</b><span>${esc(g.zh || "")}</span></div>
+      <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="btn icon small soft" data-say="${esc(right)}" aria-label="播放">▶</button><div class="sentence" style="font-size:1rem">${esc(right)}</div></div>` : ""}`;
+}
+
+/* ---------- grammar practice ---------- */
+const GR = {cat:"all", q:[], i:0, ans:null, res:null, right:0, src:""};
+function grStart(opts){
+  opts = opts || {};
+  let pool;
+  if (opts.items) pool = opts.items.filter(x => x && x.q).map((x, i) => Object.assign({id:"tmp" + i, c: GTAGS.includes(x.c) ? x.c : "other"}, x, {t: x.t === "fix" ? "fix" : "mc"}));
+  else {
+    const cat = GR.cat, weak = weakCats(3);
+    pool = GRAMMAR.filter(g => cat === "all" || (cat === "weak" ? weak.includes(g.c) : g.c === cat));
+    if (!pool.length) pool = GRAMMAR.slice();
+    /* new and due questions first */
+    const now = Date.now(), rank = g => { const s = S.state.gsrs[g.id]; return !s ? 0 : s.due <= now ? 1 : 2; };
+    pool = shuffle(pool).sort((a, b) => rank(a) - rank(b));
+    /* more correction questions at higher levels */
+    const n = 8, wantFix = Math.round(n * [0.2, 0.35, 0.5, 0.65, 0.8][dl("gram") - 1]);
+    const fix = pool.filter(g => g.t === "fix").slice(0, wantFix), rest = pool.filter(g => !fix.includes(g));
+    pool = shuffle(fix.concat(rest.slice(0, n - fix.length)));
+  }
+  Object.assign(GR, {q: pool, i:0, ans:null, res:null, right:0, src: opts.src || ""});
+}
+function grAnswer(val){
+  const g = GR.q[GR.i]; if (!g || GR.res) return;
+  const r = gCheck(g, val); GR.res = r; GR.ans = val; if (r.ok) GR.right++;
+  if (!String(g.id).startsWith("tmp")) gMark(g.id, r.ok);
+  if (!r.ok) addMistake(GR.src || "文法練習", g.t === "mc" ? gFill(g.q, g.o[+val]) : (String(val || "").trim() || g.q), gAnswers(g)[0], g.c, g.zh);
+  renderGram();
+}
+function renderGram(){
+  const host = $("#wrBody"); if (!host) return;
+  if (!GR.q.length) grStart();
+  const chips = GR.src ? `<div class="row between"><span class="label">${esc(GR.src)}</span><button class="btn small" id="grExit">改做一般文法練習</button></div>`
+    : `<div class="chips" style="flex-wrap:wrap">${[["all","全部"],["weak","⭐ 我的弱點"]].concat(Object.entries(GCATS).filter(([k]) => GRAMMAR.some(x => x.c === k)))
+        .map(([k, v]) => `<button class="chip${GR.cat === k ? " on" : ""}" data-gcat="${k}">${esc(v)}${mistakeCount(k) ? ` · ${mistakeCount(k)}` : ""}</button>`).join("")}</div>`;
+  const g = GR.q[GR.i];
+  if (!g){
+    host.innerHTML = `${chips}<div class="card done"><h2>${GR.q.length} 題完成</h2><p class="acc">${GR.right}/${GR.q.length}</p>
+      <p class="small muted">答錯的句子已加進「智慧複習」，過幾天會再出現。</p><button class="btn primary" id="grAgain">再來一組</button></div>`;
+    return;
+  }
+  host.innerHTML = `${chips}<p class="small muted">台灣人最常錯的文法。數字是你最近 90 天在這一類犯錯的次數。</p>
+    <div class="card focus"><div class="row between"><span class="label">文法 · ${GR.i + 1}/${GR.q.length}</span><span class="small muted">文法 Lv${lvOf("gram")}</span></div>
+      ${gBody(g, GR.ans, GR.res)}
+      ${GR.res ? `<button class="btn primary" id="grNext">${GR.i + 1 < GR.q.length ? "下一題 →" : "看結果"}</button>` : ""}</div>`;
+}
+
+/* ---------- mistake bank: every correction from any exercise lands here ---------- */
+function tagOf(t){ const m = String(t).match(/\s*\[([a-z]+)\]\s*$/i); return m && GTAGS.includes(m[1].toLowerCase()) ? {text: t.slice(0, m.index).trim(), tag: m[1].toLowerCase()} : {text: String(t).replace(/\s*\[[a-z]+\]\s*$/i, "").trim(), tag: ""}; }
+function addMistake(src, w, r, c, zh){
+  w = String(w || "").trim(); r = String(r || "").trim();
+  if (!w || !r || normText(w) === normText(r) || S.log.mis.some(m => normText(m.w) === normText(w))) return;
+  S.log.mis.push({id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: Date.now(), d: today(), src, w: w.slice(0, 300), r: r.slice(0, 300), c: GTAGS.includes(c) ? c : "", zh: zh ? String(zh).slice(0, 160) : ""});
+  if (S.log.mis.length > 800) S.log.mis = S.log.mis.slice(-800);
+  persist("log");
+}
+function misCat(m){ return m.c || (S.state.mcat || {})[m.id] || ""; }
+function mistakeCount(cat){ const since = Date.now() - 90 * DAY; return S.log.mis.filter(m => m.t > since && misCat(m) === cat).length; }
+function weakCats(n){ return GTAGS.filter(k => k !== "other").map(k => [k, mistakeCount(k)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]); }
+/* corrections from 中翻英 or old records have no type: let the AI sort them, at most every 5 minutes */
+let classifyAt = 0;
+async function classifyMistakes(){
+  if (!aiKey() || Date.now() - classifyAt < 5 * 60000) return;
+  const todo = S.log.mis.filter(m => !misCat(m)).slice(-40); if (!todo.length) return;
+  classifyAt = Date.now();
+  try {
+    const out = await callClaude(`Classify each English mistake made by a Chinese-speaking learner into ONE category tag from this list: ${GTAGS.join(", ")}.
+(art = articles a/an/the; num = plural or uncountable nouns; tense; agree = subject-verb agreement; prep = prepositions; qword = question word order; conj = conjunctions; comp = comparatives; pass = passive voice; cn = Chinglish or literal translation from Chinese; word = word choice or collocation; other.)
+Reply with one line per item, "<number>: <tag>", and nothing else.`, [{role:"user", content: todo.map((m, i) => `${i + 1}. wrong: ${m.w} | right: ${m.r}`).join("\n")}], 600);
+    out.text.split(/\r?\n/).forEach(l => { const mm = l.match(/^\s*(\d+)\s*[:.)\-]\s*([a-z]+)/i); if (mm){ const m = todo[+mm[1] - 1], tag = mm[2].toLowerCase(); if (m && GTAGS.includes(tag)) S.state.mcat[m.id] = tag; } });
+    persist("state");
+    if (currentView() === "write" && WR.mode === "review" && !RV.q.length) renderReview();
+    if (currentView() === "home") renderHome();
+  } catch(e){ console.warn("classify", e); }
+}
+
+/* ---------- smart review: your own mistakes first, then questions in your weakest types ---------- */
+const RV = {q:[], i:0, res:null, ans:"", right:0, done:false, gen:false};
+function rvDue(){ const now = Date.now(); return S.log.mis.filter(m => { const s = S.state.gsrs[m.id]; return !s || s.due <= now; }); }
+function rvStart(extra){
+  const weak = weakCats(2), now = Date.now();
+  const due = rvDue().sort((a, b) => (weak.includes(misCat(b)) - weak.includes(misCat(a))) || (a.t - b.t)).slice(0, 6).map(m => ({k:"mis", m}));
+  const rank = g => { const s = S.state.gsrs[g.id]; return s && s.due > now ? 1 : 0; };
+  const gq = shuffle(GRAMMAR.filter(g => weak.includes(g.c))).sort((a, b) => rank(a) - rank(b)).slice(0, due.length ? 4 : 8).map(g => ({k:"g", g}));
+  Object.assign(RV, {q: shuffle(due).concat(gq, (extra || []).map(g => ({k:"g", g}))), i:0, res:null, ans:"", right:0, done:false});
+}
+function rvAnswer(val){
+  const it = RV.q[RV.i]; if (!it || RV.res) return;
+  let ok;
+  if (it.k === "mis"){
+    const typed = String(val || "").trim(), r = align(it.m.r, typed);
+    ok = normText(it.m.r) === normText(typed) || r.acc >= 0.85; RV.res = {ok, best: Object.assign({ref: it.m.r}, r)}; gMark(it.m.id, ok);
+  } else {
+    const r = gCheck(it.g, val); RV.res = r; ok = r.ok;
+    if (!String(it.g.id).startsWith("tmp")) gMark(it.g.id, ok);
+    if (!ok) addMistake("智慧複習", it.g.t === "mc" ? gFill(it.g.q, it.g.o[+val]) : (String(val || "").trim() || it.g.q), gAnswers(it.g)[0], it.g.c, it.g.zh);
+  }
+  RV.ans = val; if (ok) RV.right++; renderReview();
+}
+/* new questions written by the AI around your own wrong sentences */
+async function rvGen(){
+  const weak = weakCats(3); if (!weak.length || RV.gen) return;
+  RV.gen = true; renderReview();
+  const samples = S.log.mis.filter(m => weak.includes(misCat(m))).slice(-12).map(m => `- [${misCat(m)}] wrong: ${m.w} | right: ${m.r}`).join("\n");
+  try {
+    const out = await callClaude(`You write short grammar exercises for WJ, a TCAD director at a semiconductor foundry in Taiwan. Use workplace and semiconductor contexts.
+Write 6 NEW exercises that target his weak areas (${weak.map(k => k + " = " + GCATS[k]).join("; ")}), based on the kinds of mistakes below but with different sentences.
+Mix two types, one per line, exactly in these formats and nothing else:
+MC | <tag> | <sentence with ___ for the blank> | <option A> | <option B> | <option C> | <option D> | <correct letter> | <explanation in Traditional Chinese>
+FIX | <tag> | <a sentence containing one typical mistake> | <the corrected sentence> | <explanation in Traditional Chinese>`, [{role:"user", content: "His recent mistakes:\n" + samples}], 2000);
+    const items = [];
+    out.text.split(/\r?\n/).forEach(l => {
+      const x = l.replace(/\*\*/g, "").split("|").map(y => y.trim());
+      if (/^MC$/i.test(x[0]) && x.length >= 9 && /___/.test(x[2])){ const a = "ABCD".indexOf(x[7].toUpperCase()[0]); if (a >= 0) items.push({c: x[1].toLowerCase(), t:"mc", q:x[2], o:x.slice(3, 7), a, zh:x[8] || ""}); }
+      else if (/^FIX$/i.test(x[0]) && x.length >= 4) items.push({c: x[1].toLowerCase(), t:"fix", q:x[2], a:x[3], zh:x[4] || ""});
+    });
+    if (!items.length) throw new Error("AI 回傳的格式不完整，請再試一次");
+    rvStart(items.map((x, i) => Object.assign({id:"tmpai" + i}, x, {c: GTAGS.includes(x.c) ? x.c : "other"})));
+    RV.q = RV.q.filter(x => x.k === "g" && String(x.g.id).startsWith("tmpai")).concat(RV.q.filter(x => !(x.k === "g" && String(x.g.id).startsWith("tmpai"))).slice(0, 4));
+  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  RV.gen = false; if (currentView() === "write" && WR.mode === "review") renderReview();
+}
+function renderReview(){
+  const host = $("#wrBody"); if (!host) return;
+  classifyMistakes();
+  const total = S.log.mis.length, due = rvDue().length, weak = weakCats(5), unc = S.log.mis.filter(m => !misCat(m)).length;
+  if (!RV.q.length || RV.done){
+    const top = weak.length ? mistakeCount(weak[0]) : 1;
+    host.innerHTML = `<p class="small muted">用你自己犯過的錯出題：先重做錯過的句子，再練最弱的文法類別。答對的會隔越久才出現，答錯的很快會再考。</p>
+      ${RV.done ? `<div class="card done"><h2>複習完成</h2><p class="acc">${RV.right}/${RV.q.length}</p></div>` : ""}
+      <div class="card"><div class="row between"><h3>我的弱點</h3><span class="small muted">最近 90 天 · 共 ${total} 個錯誤</span></div>
+        ${weak.length ? `<div class="list">${weak.map(k => `<div class="item" style="grid-template-columns:112px 1fr 36px;align-items:center;padding:6px 0"><span class="small">${esc(GCATS[k])}</span><div class="progress"><i style="width:${Math.round(mistakeCount(k) / top * 100)}%"></i></div><span class="small" style="text-align:right">${mistakeCount(k)}</span></div>`).join("")}</div>`
+          : `<p class="small muted">${total ? "錯誤還沒分類。" : "還沒有收集到錯誤。AI 對話、寫作批改、中翻英、文法練習裡被更正的句子會自動收進來。"}</p>`}
+        ${unc ? `<p class="small muted">${unc} 個還沒分類${aiKey() ? "，AI 正在分類…" : "（設定 API key 後會自動分類）"}</p>` : ""}</div>
+      <div class="card"><p>${due ? `有 <b>${due}</b> 個錯誤句子該複習了` : "目前沒有到期的錯誤句子"}${weak.length ? `；最弱：${weak.slice(0, 2).map(k => GCATS[k]).join("、")}` : ""}</p>
+        <button class="btn primary" id="rvStart" ${!due && !weak.length ? "disabled" : ""}>開始智慧複習（約 5–10 分鐘）</button>
+        ${aiKey() && weak.length ? `<button class="btn" id="rvGen" ${RV.gen ? "disabled" : ""}>${RV.gen ? "AI 出題中…" : "請 AI 針對我的弱點出 6 題新題"}</button>` : ""}</div>
+      ${total ? `<details class="card"><summary>錯誤清單（最近 30 個）</summary><div class="list">${S.log.mis.slice(-30).reverse().map(m => `<div class="item" style="grid-template-columns:1fr auto">
+          <div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(m.w)}</div><div class="en">${esc(m.r)}</div>
+          <div class="small muted">${esc(m.src)} · ${esc(m.d.slice(5))}${misCat(m) ? " · " + esc(GCATS[misCat(m)]) : ""}</div></div>
+          <button class="btn small" data-mdel="${esc(m.id)}" aria-label="刪除這筆">✕</button></div>`).join("")}</div></details>` : ""}`;
+    return;
+  }
+  const it = RV.q[RV.i], r = RV.res;
+  let body;
+  if (it.k === "mis"){
+    const m = it.m;
+    body = `<span class="label">${esc(m.src)} · ${esc(m.d.slice(5))}${misCat(m) ? " · " + esc(GCATS[misCat(m)]) : ""}</span>
+      <p class="small muted">你曾經這樣寫／說，請改成正確的句子：</p><div class="sentence">${esc(m.w)}</div>
+      ${r ? `<div class="field"><span class="label">你的答案</span><p>${esc(RV.ans || "（空白）")}</p></div>${!r.ok ? `<div class="diff">${r.best.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>` : ""}
+          <div class="fb ${r.ok ? "good" : "bad"}"><b>${r.ok ? "✓ 正確" : "正確說法"}</b>${m.zh ? `<span>${esc(m.zh)}</span>` : ""}</div>
+          <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="btn icon small soft" data-say="${esc(m.r)}" aria-label="播放">▶</button><div class="sentence" style="font-size:1rem">${esc(m.r)}</div></div>`
+        : answerBox("gram", "打出正確的句子，或按麥克風用說的")}`;
+  } else body = gBody(it.g, RV.ans, r);
+  host.innerHTML = `<div class="card focus"><div class="row between"><span class="label">智慧複習 · ${RV.i + 1}/${RV.q.length}</span><button class="btn small" id="rvQuit">結束</button></div>
+    ${body}${r ? `<button class="btn primary" id="rvNext">${RV.i + 1 < RV.q.length ? "下一題 →" : "看結果"}</button>` : ""}</div>`;
+}
+function smartCard(){
+  if (!S.log.mis.length) return "";
+  const due = rvDue().length, weak = weakCats(2);
+  return `<div class="card"><div class="row between"><h3>智慧複習</h3><a class="small" href="#write" data-go="write" data-sub="review">開始 ›</a></div>
+    <p class="small">${due ? `<b>${due}</b> 個錯誤句子待複習` : "錯誤句子都複習過了"}${weak.length ? ` · 最弱：${weak.map(k => GCATS[k]).join("、")}` : ""}</p></div>`;
+}
+
+/* ================= DAILY LESSONS =================
+   Written every morning by a scheduled Claude task from WJ's 投資晨報 and TCAD 物理日課, uploaded into custom.lessons
+   (tools/push_lesson.py). Each lesson reuses the normal exercises: reading, listening, quick answers, AI role-play,
+   a writing task, grammar questions and vocabulary. Format: tools/LESSON_FORMAT.md */
+const DL = {id:null, showText:false, ans:{}, checked:false};
+function lessonList(){ return (S.custom.lessons || []).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id).localeCompare(String(a.id))); }
+function lessonById(id){ return (S.custom.lessons || []).find(l => l.id === id); }
+function lessonTasks(){ return (S.custom.lessons || []).filter(l => l.write).map(l => ({id: "Lw-" + l.id, title: l.write.title || l.title, type: l.write.type || "今日課",
+  min: +l.write.min || 80, given: l.write.given || "", guide: l.write.zh || l.write.guide || "", ph: Array.isArray(l.write.ph) ? l.write.ph : [], a: l.write.a || ""})); }
+function lessonDone(l, k){ return k === "read" ? !!S.log.done["L-" + l.id] : !!S.log.done["L:" + l.id + ":" + k]; }
+function lessonMark(k){ if (!DL.id) return; S.log.done["L:" + DL.id + ":" + k] = {d: today(), s: 1}; persist("log"); }
+function lessonRow(l){ return `<div class="item" data-lesson="${esc(l.id)}"><span class="label">${esc(String(l.date || "").slice(5))}</span><div><div class="en">${esc(l.title || "")}</div><div class="small muted">${esc(l.src || "")}${l.date === today() ? " · 今天" : ""}</div></div><span class="muted">›</span></div>`; }
+function lessonsCard(){
+  const L = lessonList().slice(0, 3); if (!L.length) return "";
+  return `<div class="card"><div class="row between"><h3>今日課</h3><a class="small" href="#daily" data-lesson="">全部 ›</a></div><div class="list pick-list">${L.map(lessonRow).join("")}</div></div>`;
+}
+function renderDaily(){
+  const host = $("#v-daily"), l = lessonById(DL.id);
+  if (!l){
+    const L = lessonList();
+    host.innerHTML = `<a class="btn small back" href="#home">← 回今日</a>
+      <div class="card"><h2>今日課</h2><p class="small muted">每天早上由 Claude 依你的「投資晨報」和「TCAD 物理日課」產生，一課包含聽、說、讀、寫、文法和字彙。</p>
+      ${L.length ? `<div class="list pick-list">${L.map(lessonRow).join("")}</div>` : `<p class="small muted">還沒有課程。排程設定好之後，每天早上會自動出現在這裡（要開雲端同步）。</p>`}</div>`;
+    return;
+  }
+  const ok = k => lessonDone(l, k) ? `<span class="done-mark">✓</span>` : "";
+  const sec = (k, title, desc, btn) => `<div class="card"><div class="row between"><h3>${title}</h3>${ok(k)}</div>${desc ? `<p class="small muted">${desc}</p>` : ""}${btn}</div>`;
+  const a = l.article, lis = l.listen || {}, lq = lis.q || [];
+  host.innerHTML = `<button class="btn small back" data-lesson="">← 課程列表</button>
+    <div class="card focus"><span class="label">${esc(l.src || "")} · ${esc(l.date || "")}${l.level ? " · " + esc(l.level) : ""}</span><h2>${esc(l.title || "")}</h2>${l.zh ? `<p class="small">${esc(l.zh)}</p>` : ""}</div>
+    ${a && (a.p || []).length ? sec("read", "📖 閱讀", `短文 ${a.p.length} 段、生字 ${(a.w || []).length} 個、理解測驗 ${(a.q || []).length} 題`, `<button class="btn primary" data-lgo="read">開始閱讀</button>`) : ""}
+    ${(lis.lines || []).length ? `<div class="card"><div class="row between"><h3>🎧 聽力</h3>${ok("listen")}</div>
+      <p class="small muted">先只用聽的，再回答問題。B 會用另一個聲音。</p>
+      <div class="row"><button class="btn primary" data-lgo="play">▶ 播放對話</button><button class="btn" data-lgo="text">${DL.showText ? "隱藏原文" : "看原文"}</button></div>
+      ${DL.showText ? `<div style="display:flex;flex-direction:column;gap:6px">${lis.lines.map(x => `<div class="small"><b>${esc(x[0])}：</b>${esc(x[1])}</div>`).join("")}</div>` : ""}
+      ${lq.map((q, i) => `<div class="field"><span class="small">${i + 1}. ${esc(q[0])}</span><div style="display:flex;flex-direction:column;gap:6px">${(q[1] || []).map((o, j) => `<button class="btn opt${DL.checked ? (j === q[2] ? " right" : DL.ans[i] === j ? " wrong" : "") : DL.ans[i] === j ? " pick" : ""}" data-lq2="${i}" data-o="${j}" ${DL.checked ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>${DL.checked && q[3] ? `<p class="small muted">${esc(q[3])}</p>` : ""}</div>`).join("")}
+      ${lq.length && !DL.checked ? `<button class="btn" data-lgo="lcheck">對答案</button>` : ""}</div>` : ""}
+    ${(l.speak || []).length ? sec("speak", "🎤 口說", `${l.speak.length} 題快問快答，題目就是今天的內容`, `<button class="btn primary" data-lgo="qr">開始快問快答</button>`) : ""}
+    ${l.roleplay ? sec("ai", "💬 AI 對話", esc(l.roleplay.zh || l.roleplay.en || ""), `<button class="btn" data-lgo="ai">用這個情境和 AI 對話</button>`) : ""}
+    ${l.write ? sec("write", "✍️ 寫作", esc(l.write.zh || l.write.title || ""), `<button class="btn" data-lgo="write">開始寫</button>`) : ""}
+    ${(l.grammar || []).length ? sec("gram", "🧩 文法", `${l.grammar.length} 題，用今天內容裡的句子出題`, `<button class="btn" data-lgo="gram">開始文法練習</button>`) : ""}
+    ${a && (a.w || []).length ? `<div class="card"><h3>📇 字彙</h3><div style="display:flex;flex-direction:column;gap:4px">${a.w.map(w => `<div class="small"><b>${esc(w[0])}</b>　${esc(w[1])}</div>`).join("")}</div><button class="btn" data-lgo="vocab">全部加入字卡</button></div>` : ""}`;
+}
+function lessonGo(k){
+  const l = lessonById(DL.id); if (!l) return;
+  const a = l.article, lis = l.listen || {};
+  if (k === "read"){
+    const aid = "L-" + l.id;
+    if (!(S.custom.articles || []).some(x => x.id === aid)){
+      S.custom.articles = (S.custom.articles || []).concat({id: aid, title: l.title, tag: "今日課 · " + (l.src || ""), zh: l.zh || "", p: a.p, w: a.w || [], q: a.q || []}).slice(-20); persist("custom");
+    }
+    RD.id = aid; RD.ans = {}; RD.checked = false; go("read");
+  }
+  else if (k === "play") speakSeq(lis.lines.map(x => ({text: x[1], voice: x[0] === "B" ? secondVoice() : null})), {gap: 500});
+  else if (k === "text"){ DL.showText = !DL.showText; renderDaily(); }
+  else if (k === "lcheck"){
+    const q = lis.q || [], right = q.filter((x, i) => DL.ans[i] === x[2]).length; DL.checked = true;
+    if (q.length){ addScore("listen", "今日課聽力", right / q.length * 100); S.log.done["L:" + l.id + ":listen"] = {d: today(), s: right / q.length}; persist("log"); }
+    renderDaily();
+  }
+  else if (k === "qr"){
+    QR.order = l.speak.map((x, i) => typeof x === "string" ? {id: "Lq" + i, cat: "今日課", q: x, hint: "", a: ""} : {id: "Lq" + i, cat: "今日課", q: x.q || "", hint: x.hint || "", a: x.a || ""});
+    QR.idx = 0; qrReset(); TK.mode = "qr"; lessonMark("speak"); go("talk");
+  }
+  else if (k === "ai"){ AI.topic = "custom"; AI.custom = l.roleplay.en || l.title; AI.started = false; AI.view = []; AI.parsed = null; TK.mode = "ai"; lessonMark("ai"); go("talk"); }
+  else if (k === "write"){ WR.mode = "task"; WR.task = "Lw-" + l.id; lessonMark("write"); go("write"); }
+  else if (k === "gram"){ grStart({items: l.grammar, src: "今日課：" + l.title}); WR.mode = "gram"; lessonMark("gram"); go("write"); }
+  else if (k === "vocab"){ const n = addItems((a.w || []).map(w => ({en: w[0], zh: w[1], kind: "vocab"})), "今日課：" + l.title); toast(n ? `已加入 ${n} 個字卡` : "這些字已經在字卡裡了"); }
+}
+
 /* ================= WRITING ================= */
 const WR = {mode:"tr", tq:[], ti:0, tchk:false, tres:null, tscore:[], hint:false, task:null, text:{}, fb:{}, busy:false, showA:false};
 function renderWrite(){
-  $("#v-write").innerHTML = `<div class="seg"><button class="${WR.mode === "tr" ? "on" : ""}" data-wmode="tr">中翻英</button><button class="${WR.mode === "task" ? "on" : ""}" data-wmode="task">寫作任務</button></div>
+  $("#v-write").innerHTML = `<div class="seg">${[["tr","中翻英"],["task","寫作任務"],["gram","文法"],["review","智慧複習"]].map(([k, v]) => `<button class="${WR.mode === k ? "on" : ""}" data-wmode="${k}">${v}</button>`).join("")}</div>
     <div id="wrBody" style="display:flex;flex-direction:column;gap:14px"></div>`;
-  if (WR.mode === "tr") renderTR(); else renderTask();
+  if (WR.mode === "tr") renderTR(); else if (WR.mode === "gram") renderGram(); else if (WR.mode === "review") renderReview(); else renderTask();
 }
 /* 中翻英: translate phrases from the bank, compared word by word */
 /* sentence length follows the writing level */
@@ -2321,7 +2652,7 @@ function renderTR(){
   const ta = $("#trInput"); if (ta && !r) ta.focus({preventScroll:true});
 }
 function wordCount(t){ return (String(t).match(/[A-Za-z0-9'’-]+/g) || []).length; }
-function wtItem(){ return WTASKS.find(t => t.id === WR.task); }
+function wtItem(){ return WTASKS.concat(lessonTasks()).find(t => t.id === WR.task); }
 function renderTask(){
   const host = $("#wrBody"); const t = wtItem();
   if (!t){
@@ -2356,10 +2687,10 @@ async function wrAi(){
 Reply in exactly this format and nothing else:
 SCORE: <1-10, for a professional international reader>
 NOTE: <one short point in Traditional Chinese about structure, tone or clarity>
-FIX: <WJ's original phrase> => <corrected phrase>
+FIX: <WJ's original phrase> => <corrected phrase> [tag]
 BETTER:
 <an improved version of the whole text that keeps WJ's content, facts and format>
-Give 1 to 3 NOTE lines and 0 to 8 FIX lines (only real grammar or word-choice problems, copy the original phrase exactly).`,
+Give 1 to 3 NOTE lines and 0 to 8 FIX lines (only real grammar or word-choice problems, copy the original phrase exactly). End each FIX line with the mistake type in brackets: [art], [num], [tense], [agree], [prep], [qword], [conj], [comp], [pass], [cn] (Chinglish), [word] or [other].`,
       [{role:"user", content:`Task: ${t.title} (${t.type})\nWhat to cover: ${t.guide}\n${t.given ? "Context:\n" + t.given + "\n" : ""}\nMy text:\n${text}`}], 8000);
     const lines = out.text.split(/\r?\n/); const bi = lines.findIndex(l => /^\s*\**BETTER\s*[:：]/i.test(l));
     const head = bi >= 0 ? lines.slice(0, bi) : lines;
@@ -2367,8 +2698,8 @@ Give 1 to 3 NOTE lines and 0 to 8 FIX lines (only real grammar or word-choice pr
     head.forEach(l => { const s = l.trim().replace(/\*\*/g, ""); let m;
       if ((m = s.match(/^SCORE\s*[:：]\s*(\d+(?:\.\d)?)/i))) fb.score = m[1];
       else if ((m = s.match(/^NOTE\s*[:：]\s*(.+)$/i))) fb.notes.push(m[1]);
-      else if ((m = s.match(/^FIX\s*[:：]\s*(.+?)\s*(?:=>|→|->)\s*(.+)$/i))) fb.fix.push({w:m[1].replace(/^["“]|["”]$/g, ""), r:m[2].replace(/^["“]|["”]$/g, "")}); });
-    WR.fb[t.id] = fb;
+      else if ((m = s.match(/^FIX\s*[:：]\s*(.+?)\s*(?:=>|→|->)\s*(.+)$/i))){ const tg = tagOf(m[2]); fb.fix.push({w:m[1].replace(/^["“]|["”]$/g, ""), r:tg.text.replace(/^["“]|["”]$/g, ""), c:tg.tag}); } });
+    WR.fb[t.id] = fb; fb.fix.forEach(f => addMistake("寫作批改", f.w, f.r, f.c));
     logWrite({k:"task", id:t.id, words:wordCount(text), score: fb.score ? +fb.score : null, text: text.slice(0, 4000)});
     if (fb.score) addScore("write", "寫作任務", +fb.score * 10);
   } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
@@ -2536,14 +2867,14 @@ document.addEventListener("change", e => {
 
 /* ================= CLICKS ================= */
 document.addEventListener("click", e => {
-  const b = e.target.closest("button, [data-go], #shText, [data-act], [data-term], [data-lq], [data-ra], [data-wt]");
+  const b = e.target.closest("button, [data-go], #shText, [data-act], [data-term], [data-lq], [data-ra], [data-wt], [data-lesson]");
   if (!b){ if (SHEET && !e.target.closest("#sheet")) closeSheet(); return; }
   const d = b.dataset || {};
   if (d.gsay !== undefined){ aiSpeak(d.gsay); return; }
   if (d.say !== undefined){ play(d.say, d.rateSp ? parseFloat(d.rateSp) : null); return; }
   if (d.go){
     /* data-sub picks the sub-page inside the target tab */
-    if (d.sub){ if (d.go === "listen") LN.mode = d.sub; if (d.go === "talk") TK.mode = d.sub; if (d.go === "bank") BK.mode = d.sub; }
+    if (d.sub){ if (d.go === "write") WR.mode = d.sub; if (d.go === "listen") LN.mode = d.sub; if (d.go === "talk") TK.mode = d.sub; if (d.go === "bank") BK.mode = d.sub; }
     if (d.go === "listen" && d.sub === "dict"){ PR.src = "today"; startPractice(); }
     if (d.go === "bank" && d.sub === "cards"){ VC.src = "today"; startVocab(); }
     go(d.go); return;
@@ -2561,7 +2892,13 @@ document.addEventListener("click", e => {
   if (d.rdadd !== undefined){ const a = rdItem(); const n = addArticleWord(a, a.w[+d.rdadd]); toast(n ? "已加入字卡，會排進每日複習" : "已經在字卡裡了"); renderRead(); return; }
   if (d.rqa){ const [k,i] = d.rqa.split(":").map(Number); RD.ans[k] = i; const y = window.scrollY; renderRead(); window.scrollTo(0, y); return; }
   /* ---- writing ---- */
-  if (d.wmode){ WR.mode = d.wmode; renderWrite(); return; }
+  if (d.wmode){ WR.mode = d.wmode; stopSpeech(); micStop(true); renderWrite(); return; }
+  if (d.gcat !== undefined){ GR.cat = d.gcat; GR.src = ""; grStart(); renderGram(); return; }
+  if (d.gopt !== undefined){ if (WR.mode === "review") rvAnswer(+d.gopt); else grAnswer(+d.gopt); return; }
+  if (d.mdel){ S.log.mis = S.log.mis.filter(m => m.id !== d.mdel); persist("log"); renderReview(); toast("已刪除"); return; }
+  if (d.lesson !== undefined){ DL.id = d.lesson || null; DL.ans = {}; DL.checked = false; DL.showText = false; if (currentView() === "daily") renderDaily(); else go("daily"); return; }
+  if (d.lq2 !== undefined){ DL.ans[+d.lq2] = +d.o; renderDaily(); return; }
+  if (d.lgo){ lessonGo(d.lgo); return; }
   if (d.wt !== undefined){ WR.task = d.wt || null; WR.showA = false; renderTask(); window.scrollTo(0,0); return; }
   if (d.ins !== undefined){ const t = wtItem(); const ta = $("#wrText"); if (!t || !ta) return; const ph = t.ph[+d.ins].replace(/\s*\.\.\.\s*/g, " "); const a = ta.selectionStart ?? ta.value.length;
     const pre = ta.value.slice(0, a); const ins = (pre && !/\s$/.test(pre) ? " " : "") + ph.trim() + " ";
@@ -2623,7 +2960,7 @@ document.addEventListener("click", e => {
     case "sheetAdd": { const a = rdItem(); if (a && SHEET){ addArticleWord(a, SHEET); toast("已加入字卡"); const t = SHEET[0]; closeSheet(); renderRead(); openSheet(t); } break; }
     /* writing */
     case "trHint": WR.hint = true; renderTR(); break;
-    case "trCheck": { const it = WR.tq[WR.ti]; const val = ($("#trInput").value || "").trim(); if (!val){ toast("先寫出英文"); return; } const r = align(it.en, val); WR.tres = Object.assign({typed:val}, r); WR.tscore.push(r.acc); addScore("write", "中翻英", r.acc * 100); logWrite({k:"tr", acc: Math.round(r.acc*100)/100}); renderTR(); break; }
+    case "trCheck": { const it = WR.tq[WR.ti]; const val = ($("#trInput").value || "").trim(); if (!val){ toast("先寫出英文"); return; } const r = align(it.en, val); WR.tres = Object.assign({typed:val}, r); WR.tscore.push(r.acc); addScore("write", "中翻英", r.acc * 100); if (r.acc < 0.85) addMistake("中翻英", val, it.en, "", "中文：" + it.zh); logWrite({k:"tr", acc: Math.round(r.acc*100)/100}); renderTR(); break; }
     case "trNext": WR.ti++; WR.tres = null; WR.hint = false; renderTR(); break;
     case "trAgain": trStart(); renderTR(); break;
     case "wrAi": wrAi(); break;
@@ -2668,6 +3005,7 @@ document.addEventListener("click", e => {
       const n = addItems(chosen.map(i => ({en:i.en, zh:i.zh})), LS.src);
       const t = topicObj();
       S.log.lessons.push({id: uid(), d: today(), topic: LS.saveTopic || t.zh, src: LS.src, corr: p.corr.slice(0,20), hw: p.hw, added: n});
+      p.corr.forEach(c => addMistake(LS.src || "Voice 課", c.w, c.r, ""));
       if (S.log.lessons.length > 200) S.log.lessons = S.log.lessons.slice(-200);
       bumpStreak(); persist("log","state");
       LS.parsed = null; LS.pasted = ""; LS.saveTopic = ""; AI.parsed = null; AI.view = []; renderTalk(); toast(`已收錄 ${n} 句，並記錄這堂課`); break;
@@ -2696,6 +3034,13 @@ document.addEventListener("click", e => {
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "verCheck": checkUpdate(true); break;
+    case "grNext": GR.i++; GR.res = null; GR.ans = null; if (GR.i >= GR.q.length && GR.q.length) addScore("gram", GR.src ? "今日課文法" : "文法練習", GR.right / GR.q.length * 100); renderGram(); break;
+    case "grAgain": grStart(); renderGram(); break;
+    case "grExit": GR.src = ""; grStart(); renderGram(); break;
+    case "rvStart": rvStart(); renderReview(); break;
+    case "rvGen": rvGen(); break;
+    case "rvQuit": RV.q = []; RV.done = false; renderReview(); break;
+    case "rvNext": RV.i++; RV.res = null; RV.ans = ""; if (RV.i >= RV.q.length){ RV.done = true; if (RV.q.length) addScore("gram", "智慧複習", RV.right / RV.q.length * 100); } renderReview(); break;
     case "aiVoiceTry": ttsOffUntil = 0; aiSpeak("Hi WJ, nice to meet you. This is how I sound."); break;
     case "syncNew": joinSync(newSyncCode()); break;
     case "syncJoin": joinSync(($("#syncIn") || {}).value); break;
@@ -2747,7 +3092,8 @@ const LV_TIP = {
   speak:["準備 8 秒、回答 15 字以上，有提示","準備 6 秒、回答 25 字以上，有提示","準備 5 秒、回答 35 字以上；情境對練先隱藏對方文字；AI 對話 B2","準備 4 秒、回答 45 字以上；不提供提示和關鍵字；AI 對話 C1","準備 3 秒、回答 55 字以上；不提供提示；AI 對話 C1"],
   read:["推薦 B1 文章，朗讀較慢","推薦 B1 文章","推薦 B2 文章，AI 文章用 B2","推薦 C1 文章，AI 文章用 C1","推薦 C1 文章，朗讀接近母語速度"],
   write:["中翻英：7 字以內短句，可看提示","中翻英：10 字以內，可看提示","中翻英：6–13 字，不提供提示","中翻英：8–18 字的長句","中翻英：10 字以上的長句"],
-  vocab:["每天 3 個新字","每天 4 個新字","每天 5 個新字","每天 7 個新字","每天 9 個新字"]
+  vocab:["每天 3 個新字","每天 4 個新字","每天 5 個新字","每天 7 個新字","每天 9 個新字"],
+  gram:["改錯題約 20%，其餘是選擇題","改錯題約 35%","選擇題和改錯題各半","改錯題約 65%","改錯題約 80%，最接近實際寫作"]
 };
 
 /* ================= STUDY TIME =================
@@ -2800,7 +3146,7 @@ function timeCard(){
 loadLocal();
 if (!S.log.tdev[DEV] && !Object.keys(S.log.tdev).length) S.log.tdev[DEV] = {};
 show();
-function bootCloud(tries){ if (window.claude && typeof window.claude.use === "function") initCloud(); else if (tries > 0) setTimeout(() => bootCloud(tries-1), 500); else setSync("local"); }
+function bootCloud(tries){ if (window.claude && typeof window.claude.use === "function") initCloud(); else if (tries > 0) setTimeout(() => bootCloud(tries-1), 500); else if (mode === "local") setSync("local"); }
 if (syncCode() && FIREBASE_CONFIG) startSync(); else bootCloud(6);
 </script>
 </body>

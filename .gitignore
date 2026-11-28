@@ -1,3 +1,5 @@
 CLAUDE.md
 *.zip
 .claude/
+daily/
+__pycache__/
