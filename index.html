@@ -151,6 +151,8 @@ nav.tabs a.on{color:var(--accent);font-weight:600}
 .bub.me{align-self:flex-end;background:var(--accent-soft);border-bottom-right-radius:4px}
 .bub .tools{display:flex;gap:6px;flex-wrap:wrap}
 .bub .fix{font-size:.86rem;border-top:1px dashed var(--line);padding-top:6px}
+.fins{color:var(--ok);font-weight:700}
+.fdel{color:var(--bad);opacity:.8}
 .bub .fix s{color:var(--bad)}
 .bub .fix b{color:var(--ok);font-weight:600}
 .typing{font-family:var(--font-mono);font-size:.8rem;color:var(--muted)}
@@ -556,7 +558,7 @@ VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],z
 function defaults(){ return {
   state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5,auto:true},newToday:{d:"",phrase:0,vocab:0},
     lv:{listen:{lv:2,since:0},speak:{lv:2,since:0},read:{lv:2,since:0},write:{lv:2,since:0},vocab:{lv:2,since:0},gram:{lv:2,since:0}}, gsrs:{}, mcat:{}},
-  custom:{items:[], articles:[], del:{}, lessons:[]},
+  custom:{items:[], articles:[], del:{}, lessons:[], scripts:[]},
   log:{lessons:[], speak:[], done:{}, write:[], time:{}, tdev:{}, score:[], mis:[]}
 };}
 let S = defaults();
@@ -577,7 +579,8 @@ function merge(j){
     if (!S.state.mcat || typeof S.state.mcat !== "object") S.state.mcat = {};
   }
   if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : [],
-    del: j.custom.del && typeof j.custom.del === "object" ? clone(j.custom.del) : {}, lessons: Array.isArray(j.custom.lessons) ? clone(j.custom.lessons) : []};
+    del: j.custom.del && typeof j.custom.del === "object" ? clone(j.custom.del) : {}, lessons: Array.isArray(j.custom.lessons) ? clone(j.custom.lessons) : [],
+    scripts: Array.isArray(j.custom.scripts) ? clone(j.custom.scripts) : []};
   if (j.log && typeof j.log === "object"){
     S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : [],
       done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : [],
@@ -738,7 +741,8 @@ function mergePart(p, a, b){
       if (seenEn.has(en)) return; seenEn.add(en); byId.set(it.id, 1); items.push(it); });
     const arts = new Map(); [...(b.articles || []), ...(a.articles || [])].forEach(x => { if (x && !del[x.id]) arts.set(x.id, x); });
     const les = new Map(); [...(b.lessons || []), ...(a.lessons || [])].forEach(x => { if (x && x.id) les.set(x.id, x); });
-    return {items, articles: [...arts.values()].slice(-20), del, lessons: [...les.values()].sort((x, y) => String(x.date || "").localeCompare(String(y.date || ""))).slice(-30)};
+    const scr = new Map(); [...(b.scripts || []), ...(a.scripts || [])].forEach(x => { if (x && x.id) scr.set(x.id, x); });
+    return {items, articles: [...arts.values()].slice(-20), del, scripts: [...scr.values()].slice(-10), lessons: [...les.values()].sort((x, y) => String(x.date || "").localeCompare(String(y.date || ""))).slice(-30)};
   }
   if (p === "write") return {w: unionRecs(a.w, b.w, 300)};
   /* log */
@@ -754,7 +758,7 @@ function partGet(p){
 }
 function partApply(p, v){
   if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); S.state.lv = Object.assign(defaults().state.lv, S.state.lv || {}); }
-  else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || []};
+  else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || [], scripts: v.scripts || []};
   else if (p === "write") S.log.write = v.w || [];
   else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], mis: v.mis || [], done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
 }
@@ -1020,7 +1024,7 @@ function micPaint(){
   const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "聆聽中…說完停頓一下就會自動送出" : "聆聽中…說完按「說完了」") : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
 }
 function micStart(ctx, onDone){
-  if (["ai","rp","qr","read","gram"].includes(ctx) && earOn()){ recStart(ctx, onDone); return true; }
+  if (["ai","rp","qr","read","gram","drill"].includes(ctx) && earOn()){ recStart(ctx, onDone); return true; }
   if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
   if (MIC.on) micStop(true);
   MIC.mode = "stt";
@@ -1351,7 +1355,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.0", APP_DATE = "2026-11-27";
+const APP_VERSION = "v5.1", APP_DATE = "2026-12-02";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1747,6 +1751,7 @@ function submitAnswer(ctx, text, ms){
     logSpeak({k:"rp", id:rpScript().id + "-" + RP.turn, w:st.words, wpm:st.wpm, f:st.fill, cov:RP.res.cov}); renderRP(); }
   else if (ctx === "read"){ const it = PR.queue[PR.idx]; if (!it) return; const r = align(it.en, text); PR.read = {id:it.id, acc:r.acc, ops:r.ops}; addScore("speak", "跟讀", r.acc * 100); logSpeak({k:"read", id:it.id, acc:Math.round(r.acc*100)/100}); renderPractice(); }
   else if (ctx === "gram"){ if (WR.mode === "review") rvAnswer(text); else grAnswer(text); }
+  else if (ctx === "drill") drAnswer(text);
   else if (ctx === "ai"){ const st = speechStats(text, ms); if (ms) logSpeak({k:"ai", w:st.words, wpm:st.wpm, f:st.fill}); else logSpeak({k:"ai", w:st.words}); aiSend(text); }
 }
 
@@ -1818,7 +1823,8 @@ Write 1 to 3 NOTE lines.`, [{role:"user", content:`Question: ${q.q}\nMy spoken a
 const RP = {sid:SCRIPTS[0].id, turn:0, res:null, scores:[], done:false, hideP:null, showP:false, showKw:false, played:-1};
 /* partner text hidden by default from speaking Lv3 unless the user chose otherwise */
 function rpHide(){ return RP.hideP === null ? dl("speak") >= 3 : RP.hideP; }
-function rpScript(){ return SCRIPTS.find(s => s.id === RP.sid) || SCRIPTS[0]; }
+function allScripts(){ return SCRIPTS.concat(S.custom.scripts || []); }
+function rpScript(){ return allScripts().find(s => s.id === RP.sid) || SCRIPTS[0]; }
 function rpReset(sid){ if (sid) RP.sid = sid; RP.turn = 0; RP.res = null; RP.scores = []; RP.done = false; RP.showP = false; RP.showKw = false; RP.played = -1; }
 function renderRP(){
   const s = rpScript(); const t = s.turns[RP.turn];
@@ -1849,7 +1855,7 @@ function renderRP(){
     </div>`;
   }
   $("#talkBody").innerHTML = `
-    <div class="chips">${SCRIPTS.map(x => `<button class="chip${RP.sid === x.id ? " on" : ""}" data-rps="${x.id}">${esc(x.zh)}</button>`).join("")}</div>
+    <div class="chips" style="flex-wrap:wrap">${(S.custom.scripts || []).slice().reverse().concat(SCRIPTS).map(x => `<button class="chip${RP.sid === x.id ? " on" : ""}" data-rps="${x.id}">${esc(x.zh)}</button>`).join("")}</div>
     <label class="row small"><input type="checkbox" id="rpHide" ${rpHide() ? "checked" : ""}> 聽力模式：對方的話先隱藏${RP.hideP === null && dl("speak") >= 3 ? "（Lv3 起自動開啟）" : ""}</label>
     ${card}
     <p class="small muted">對方的話會自動唸出來。看中文提示，用自己的英文回應，再和參考說法比較。練熟之後到「AI 對話」用同樣主題自由對答。</p>`;
@@ -1993,6 +1999,36 @@ async function callClaude(system, messages, maxTokens, opts){
   const text = (j.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
   return {text, content: j.content || []};
 }
+/* inline word diff of a correction: kept words plain, removed words struck through, new words in green */
+function fixDiff(w, r){
+  const A = String(w).split(/\s+/).filter(Boolean), B = String(r).split(/\s+/).filter(Boolean);
+  const k = x => x.toLowerCase().replace(/[^\w'’-]/g, "");
+  const n = A.length, m = B.length, dp = Array.from({length:n + 1}, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = k(A[i]) === k(B[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n || j < m){
+    if (i < n && j < m && k(A[i]) === k(B[j])){ out.push(esc(B[j])); i++; j++; }
+    else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])){ out.push(`<s class="fdel">${esc(A[i])}</s>`); i++; }
+    else { out.push(`<b class="fins">${esc(B[j])}</b>`); j++; }
+  }
+  return out.join(" ");
+}
+/* ---------- planned conversation length ---------- */
+function aiDur(){ const d = +S.state.settings.aidur; return d >= 0 ? d : 10; }   /* minutes, 0 = no limit */
+function aiElapsedMin(){ return AI.t0 ? (Date.now() - AI.t0) / 60000 : 0; }
+function aiTimeText(){ const sec = Math.round((Date.now() - (AI.t0 || Date.now())) / 1000), f = x => String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0");
+  return AI.dur ? `⏱ ${f(sec)} / ${f(AI.dur * 60)}` : `⏱ ${f(sec)}`; }
+/* the time block in the AI's instructions: pace the talk, wrap up near the end, close when time is up */
+function aiTimePlan(){
+  if (!AI.dur) return "";
+  const el = aiElapsedMin(), rem = AI.dur - el;
+  if (rem <= 0) AI.timeUpSent = true;   /* this request asks the AI to close */
+  return `
+Session length: about ${AI.dur} minutes. Time used so far: ${el.toFixed(1)} min; remaining: ${Math.max(0, rem).toFixed(1)} min.
+Plan the conversation to fit this time: a short warm-up, then the main points of the scenario one by one, getting more challenging, then a natural ending.
+${rem <= 0 ? "TIME IS UP: in REPLY, close the conversation now in character with one or two friendly closing sentences (thank WJ, mention a next step). Do not ask a new question; HINT can be a polite goodbye."
+  : rem <= 2 ? "Less than 2 minutes left: start wrapping up. Ask at most one last short question, or summarize what was agreed." : ""}`;
+}
 function aiSystem(){
   const sc = aiScenario();
   const lvl = {B1:"intermediate (B1): use common words and fairly short sentences", B2:"upper-intermediate (B2): natural workplace English", C1:"advanced (C1): native-level English, idioms, and challenging follow-up questions"}[AI.level];
@@ -2001,7 +2037,7 @@ function aiSystem(){
 Scenario: ${sc.en}
 Your role: ${sc.role}. Stay in character and keep it realistic.
 Your attitude: ${AI_MOODS[aiMood()][1]} Keep this attitude for the whole conversation, while still sounding like a real person.
-WJ's level: ${lvl}.
+WJ's level: ${lvl}.${aiTimePlan()}
 Use ${S.state.settings.accent === "en-GB" ? "British" : "American"} English.
 
 How to talk:
@@ -2054,7 +2090,12 @@ async function aiTurn(){
     if (p.fix){ for (let i = AI.view.length - 1; i >= 0; i--) if (AI.view[i].who === "me"){ AI.view[i].fix = p.fix; break; } addMistake("AI 對話", p.fix.w, p.fix.r, p.fix.c); }
     AI.view.push({who:"ai", text:p.reply, hint:p.hint, showHint:false, show:!AI.hide});
     AI.busy = false; renderAI();
-    aiSpeak(p.reply, () => { if (!AI.hands || !AI.started || AI.busy || currentView() !== "talk" || TK.mode !== "ai") return; micStart("ai", onMicDone("ai")); });
+    const closing = AI.timeUpSent && AI.view.some(v => v.who === "me");
+    if (closing){ AI.closing = true; toast("時間到，對話結束後會自動產生回饋"); }
+    aiSpeak(p.reply, () => {
+      if (!AI.started || AI.busy || currentView() !== "talk" || TK.mode !== "ai") return;
+      if (AI.closing){ aiEnd(); return; }
+      if (AI.hands) micStart("ai", onMicDone("ai")); });
   } catch(e){
     AI.busy = false;
     const last = AI.msgs[AI.msgs.length - 1];
@@ -2065,7 +2106,9 @@ async function aiTurn(){
 function aiStart(){
   if (auto() && !AI.levelSet) AI.level = cefr("speak");
   if (!aiKey()){ toast("請先輸入 API key"); return; }
-  Object.assign(AI, {msgs:[{role:"user", content:"(We are starting now. Open the conversation in character with your first line.)"}], view:[], started:true, parsed:null, err:"", draft:""});
+  Object.assign(AI, {msgs:[{role:"user", content:"(We are starting now. Open the conversation in character with your first line.)"}], view:[], started:true, parsed:null, err:"", draft:"", t0: Date.now(), dur: aiDur(), closing:false, timeUpSent:false});
+  clearInterval(AI.tick); AI.tick = setInterval(() => { const el = document.getElementById("aiTimer"); if (!AI.started){ clearInterval(AI.tick); return; } if (el) el.textContent = aiTimeText();
+    if (AI.dur && el) el.style.color = aiElapsedMin() >= AI.dur ? "var(--bad)" : aiElapsedMin() >= AI.dur - 2 ? "var(--warn)" : ""; }, 1000);
   aiTurn();
 }
 /* spoken turn as a recording: Gemini transcribes it (HEARD line) and answers in the same call */
@@ -2086,22 +2129,87 @@ async function aiSendAudio(blob, ms){
 }
 function aiSend(text){ if (!AI.started || AI.busy) return; AI.draft = ""; AI.view.push({who:"me", text, fix:null}); AI.msgs.push({role:"user", content:text}); aiTurn(); }
 async function aiEnd(){
+  clearInterval(AI.tick);
   if (AI.view.filter(v => v.who === "me").length === 0){ AI.started = false; renderAI(); return; }
   micStop(true); stopSpeech(); AI.ending = true; renderAI();
   try {
-    const out = await callClaude(aiSystem(), AI.msgs.concat({role:"user", content:"(The conversation is over. Step out of the role. Do not use the FIX/REPLY/HINT format now.)\n" + FB_CMD}), 6000);
+    const out = await callClaude(aiSystem(), AI.msgs.concat({role:"user", content:"(The conversation is over. Step out of the role. Do not use the FIX/REPLY/HINT format now.)\n" + FB_CMD + "\nCORRECTION lines are only for real grammar or word-choice mistakes in MY sentences. My sentences came from speech recognition, so ignore anything that looks like a recognition error (garbled or misheard words, wrong technical terms that I clearly did not mean); never correct those."}), 6000);
     const p = parseFeedback(out.text);
     /* add the live corrections from the conversation that the summary didn't already include */
     const seen = new Set(p.items.map(i => i.en.toLowerCase()));
     AI.view.filter(v => v.who === "me" && v.fix).forEach(v => { if (!seen.has(v.fix.r.toLowerCase())){ seen.add(v.fix.r.toLowerCase()); p.corr.push({w:v.fix.w, r:v.fix.r}); p.items.push({en:v.fix.r, zh:"更正：" + v.fix.w, tag:"更正", on:true}); } });
-    AI.parsed = p; AI.started = false;
+    AI.parsed = p; AI.started = false; AI.drill = null;
     LS.parsed = p; LS.src = "Claude AI 對話"; LS.saveTopic = "AI 對話：" + aiScenario().zh;
   } catch(e){ AI.err = e.message; }
   AI.ending = false; renderAI();
 }
+/* ---------- after the feedback: say the corrected sentences, then a new role-play on the same mistakes ---------- */
+function drillItems(){
+  const p = AI.parsed; if (!p) return [];
+  const seen = new Set(), out = [];
+  (p.corr || []).forEach(c => { const w = String(c.w || "").trim(), r = String(c.r || "").trim();
+    if (!w || !r || normText(w) === normText(r) || seen.has(normText(r))) return; seen.add(normText(r)); out.push({w, r}); });
+  return out;
+}
+function drillCard(){
+  const items = drillItems(); if (!items.length) return "";
+  const D = AI.drill || (AI.drill = {i:0, res:null, ans:"", show:false, right:0, done:false});
+  const it = items[D.i];
+  let body;
+  if (D.done || !it) body = `<p><b>${D.right}/${items.length}</b> 句說對了。</p><button class="btn small" id="drRestart">再說一輪</button>`;
+  else body = `<span class="label">${D.i + 1}/${items.length}</span>
+    <p class="small muted">你原本這樣說，請用正確的文法說一次：</p>
+    <div class="sentence" style="color:var(--bad);font-size:1rem">${esc(it.w)}</div>
+    ${D.res ? `<div class="field"><span class="label">你說的</span><p>${esc(D.ans || "（空白）")}</p></div>
+        ${!D.res.ok ? `<div class="diff">${D.res.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>` : ""}
+        <div class="fb ${D.res.ok ? "good" : "bad"}"><b>${D.res.ok ? "✓ 說對了" : "再聽一次正確說法"}</b></div>
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="btn icon small soft" data-say="${esc(it.r)}" aria-label="播放">▶</button><div class="sentence" style="font-size:1rem">${esc(it.r)}</div></div>
+        <div class="row">${!D.res.ok ? `<button class="btn" id="drRetry">再說一次</button>` : ""}<button class="btn primary" id="drNext">${D.i + 1 < items.length ? "下一句 →" : "完成"}</button></div>`
+      : `${D.show ? `<div class="fix" style="font-size:.95rem"><span class="label">正確說法</span><br>${fixDiff(it.w, it.r)} <button class="btn small soft" data-say="${esc(it.r)}" aria-label="播放">▶</button></div>` : `<button class="btn small soft" id="drShow">看正確說法</button>`}
+        ${answerBox("drill", "按麥克風說出正確的句子，或打字")}`}`;
+  return `<div class="card focus"><h3>🎤 說對一次</h3>${body}</div>
+    <div class="card"><h3>🔁 換句子再練</h3><p class="small muted">AI 依這次的錯誤寫一段新的情境對話：每一句都要用到你剛剛說錯的文法，但換成不同的句子和情境。</p>
+      <button class="btn primary" id="drScript" ${AI.drillBusy ? "disabled" : ""}>${AI.drillBusy ? "AI 編寫中…" : "產生新的情境對練"}</button></div>`;
+}
+function drAnswer(text){
+  const items = drillItems(), D = AI.drill, it = D && items[D.i]; if (!it || D.res) return;
+  const r = align(it.r, String(text || "")), ok = normText(it.r) === normText(text) || r.acc >= 0.85;
+  D.res = {ok, ops: r.ops}; D.ans = text; if (ok) D.right++;
+  const m = S.log.mis.find(x => normText(x.w) === normText(it.w)); if (m) gMark(m.id, ok);
+  renderAI();
+}
+/* a new role-play script whose model answers reuse the corrected grammar in new sentences */
+async function drillScript(){
+  const items = drillItems(); if (!items.length || AI.drillBusy) return;
+  AI.drillBusy = true; renderAI();
+  try {
+    const out = await callClaude(`You design speaking drills for WJ, a TCAD director at a semiconductor foundry in Taiwan (level ${AI.level}).
+He just made the grammar or word-choice mistakes listed below. Write a NEW short role-play so he must use the same corrected structures again, in different sentences and a different but related work situation.
+Reply in exactly this format and nothing else:
+TITLE: <short title in Traditional Chinese>
+ROLE: <who the other person is, in Traditional Chinese>
+TURN: <the other person's line in English> | <in Traditional Chinese: what WJ should express, ending with （練習：<the grammar point>）> | <a natural model answer in English, 10-25 words, that correctly uses that structure> | <1-3 short key words or phrases from the model answer that carry the grammar point, separated by ;>
+Write 6 TURN lines and cover each mistake at least once.`,
+      [{role:"user", content: "His corrections:\n" + items.map(x => `- ${x.w} => ${x.r}`).join("\n")}], 3000);
+    const get = k => (out.text.match(new RegExp("^\\s*\\**" + k + "\\**\\s*[:：]\\s*(.+)$", "im")) || [])[1] || "";
+    const turns = [];
+    out.text.split(/\r?\n/).forEach(l => {
+      const m = l.replace(/\*\*/g, "").match(/^\s*TURN\s*[:：]\s*(.+)$/i); if (!m) return;
+      const x = m[1].split("|").map(y => y.trim());
+      if (x.length >= 4 && x[0] && x[2]) turns.push([x[0], x[1], x[2], x[3].split(/[;；]/).map(y => y.trim()).filter(Boolean).slice(0, 3)]);
+    });
+    if (turns.length < 3) throw new Error("AI 回傳的格式不完整，請再試一次");
+    const sc = {id: "ai" + Date.now().toString(36), zh: "⭐ " + (get("TITLE").trim() || "依錯誤再練"), role: get("ROLE").trim() || "同事", turns, gen: true};
+    S.custom.scripts = (S.custom.scripts || []).concat(sc).slice(-10); persist("custom");
+    AI.drillBusy = false; TK.mode = "rp"; rpReset(sc.id); renderTalk(); toast("新的情境對練準備好了");
+    return;
+  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  AI.drillBusy = false; renderAI();
+}
+
 function parsedBlock(p){
   return `<div><span class="label">找到 ${p.items.length} 句 ${p.hw ? "· 有作業" : ""}</span>
-    ${p.items.map((it,k) => `<label class="check" for="pk${k}"><input type="checkbox" id="pk${k}" data-pk="${k}" ${it.on ? "checked" : ""}><span><span class="en">${esc(it.en)}</span><br><span class="small zh">${esc(it.tag)} · ${esc(it.zh)}</span></span></label>`).join("")}
+    ${p.items.map((it,k) => `<label class="check" for="pk${k}"><input type="checkbox" id="pk${k}" data-pk="${k}" ${it.on ? "checked" : ""}><span><span class="en">${esc(it.en)}</span><br><span class="small zh">${String(it.zh).startsWith(it.tag) ? esc(it.zh) : esc(it.tag) + (it.zh ? " · " + esc(it.zh) : "")}</span></span></label>`).join("")}
     ${p.hw ? `<div class="warnbox"><b>作業：</b>${esc(p.hw)}</div>` : ""}</div>
     <button class="btn primary" id="lsSave">加入句庫並記錄這堂課</button>`;
 }
@@ -2125,17 +2233,20 @@ function renderAI(){
         <div class="field"><label for="aiPace">AI 說話速度</label><select id="aiPace">${Object.entries(PACES).map(([k, v]) => `<option value="${k}"${pace() === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
         ${aiProv() === "gemini" ? `<div class="field"><label for="aiVoiceSel">AI 的聲音</label><div class="row" style="flex-wrap:nowrap"><select id="aiVoiceSel" style="flex:1">${GVOICES.map(g => `<option value="${g[0]}"${gVoice() === g[0] ? " selected" : ""}>${g[1]}</option>`).join("")}</select><button class="btn small" id="aiVoiceTry">試聽</button></div><span class="small muted" id="aiVoiceSt"></span></div>` : ""}
         <label class="row small"><input type="checkbox" id="aiHide" ${AI.hide ? "checked" : ""}> 聽力模式：AI 的話先隱藏文字</label>
+        ${!AI.started ? `<div class="field"><label for="aiDurSel">對話長度</label><div class="row" style="flex-wrap:nowrap">
+          <select id="aiDurSel" style="flex:1">${[5,10,15,20,25,30,0].map(m => `<option value="${m}"${aiDur() === m ? " selected" : ""}>${m ? m + " 分鐘" : "不限時間"}</option>`).join("")}${[5,10,15,20,25,30,0].includes(aiDur()) ? "" : `<option value="${aiDur()}" selected>${aiDur()} 分鐘</option>`}<option value="custom">自訂…</option></select></div>
+          <span class="small muted">AI 會照這個長度安排對話：最後 2 分鐘開始收尾，時間到就結束並自動產生回饋。</span></div>` : ""}
         ${!AI.started ? `<button class="btn primary" id="aiStartBtn">${AI.view.length ? "重新開始" : "開始對話"}：${esc(sc.zh)}</button>` : ""}`}
     </div>`;
   let chat = "";
   if (key && (AI.started || AI.view.length)){
     chat = `<div class="card focus">
-      <div class="row between"><span class="label">${esc(sc.zh)} · ${AI_MOODS[aiMood()][0]}</span>${AI.started ? `<button class="btn small" id="aiEndBtn" ${AI.ending || AI.busy ? "disabled" : ""}>${AI.ending ? "產生回饋中…" : "結束並產生回饋"}</button>` : ""}</div>
+      <div class="row between"><span class="label">${esc(sc.zh)} · ${AI_MOODS[aiMood()][0]}${AI.started ? ` · <span id="aiTimer">${aiTimeText()}</span>` : ""}</span>${AI.started ? `<button class="btn small" id="aiEndBtn" ${AI.ending || AI.busy ? "disabled" : ""}>${AI.ending ? "產生回饋中…" : "結束並產生回饋"}</button>` : ""}</div>
       <div class="chat">${AI.view.map((v,i) => v.who === "ai"
         ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
             <div class="tools"><button class="btn small soft" data-gsay="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
             ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
-        : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><s>${esc(v.fix.w)}</s><br><b>${esc(v.fix.r)}</b> <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
+        : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><span class="label">更自然的說法</span><br>${fixDiff(v.fix.w, v.fix.r)} <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
         ${AI.busy ? `<div class="typing">${aiProvName()} 正在${AI.view.length && AI.view[AI.view.length - 1].pending ? "聽你說的話並" : ""}回應…</div>` : ""}</div>
       ${AI.err ? `<div class="warnbox">${esc(AI.err)}</div>` : ""}
       ${AI.started ? answerBox("ai", "按麥克風說話，說完會自動送出；也可以打字") : ""}
@@ -2143,7 +2254,7 @@ function renderAI(){
   }
   let fb = "";
   if (AI.parsed){
-    fb = `<div class="card"><h3>這次對話的回饋</h3>${AI.parsed.items.length ? parsedBlock(AI.parsed) : `<p class="small muted">沒有解析到回饋格式的句子，可以按「重新開始」再練一次。</p>`}</div>`;
+    fb = `<div class="card"><h3>這次對話的回饋</h3>${AI.parsed.items.length ? parsedBlock(AI.parsed) : `<p class="small muted">沒有解析到回饋格式的句子，可以按「重新開始」再練一次。</p>`}</div>` + drillCard();
   }
   const voiceLink = key && !AI.started ? `<p class="small muted">想長時間純用講的上課（或記錄 DMM 真人課）？用 <button class="btn small" data-tmode="voice">Voice 課</button></p>` : "";
   $("#talkBody").innerHTML = settings + chat + fb + voiceLink;
@@ -2825,6 +2936,9 @@ document.addEventListener("change", e => {
   if (id === "aiMood"){ S.state.settings.aimood = e.target.value; persist("state"); if (AI.started) toast("新的態度會在下一句開始生效"); }
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
+  if (id === "aiDurSel"){ let v = e.target.value;
+    if (v === "custom"){ const x = prompt("對話要幾分鐘？（1–120）", String(aiDur() || 10)); v = Math.round(+x); if (!(v >= 1 && v <= 120)){ toast("請輸入 1 到 120 的分鐘數"); renderAI(); return; } }
+    S.state.settings.aidur = +v; persist("state"); renderAI(); }
   if (id === "aiPace"){ S.state.settings.pace = e.target.value; persist("state"); toast("語速：" + PACES[pace()][0] + "（下一句開始）"); }
   if (id === "aiThink"){ S.state.settings.gthink = e.target.checked; persist("state"); toast(e.target.checked ? "已開啟深度思考：較仔細、較慢" : "已關閉深度思考：回應較快"); }
   if (id === "aiVoiceSel"){ S.state.settings.gvoice = e.target.value; ttsOffUntil = 0; persist("state"); aiSpeak("Hi WJ, nice to meet you. This is how I sound."); }
@@ -3034,6 +3148,12 @@ document.addEventListener("click", e => {
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "verCheck": checkUpdate(true); break;
+    case "drShow": AI.drill.show = true; renderAI(); break;
+    case "drRetry": AI.drill.res = null; AI.drill.ans = ""; renderAI(); break;
+    case "drNext": { const D = AI.drill; D.i++; D.res = null; D.ans = ""; D.show = false;
+      if (D.i >= drillItems().length){ D.done = true; addScore("speak", "回饋口說", D.right / drillItems().length * 100); } renderAI(); break; }
+    case "drRestart": AI.drill = null; renderAI(); break;
+    case "drScript": drillScript(); break;
     case "grNext": GR.i++; GR.res = null; GR.ans = null; if (GR.i >= GR.q.length && GR.q.length) addScore("gram", GR.src ? "今日課文法" : "文法練習", GR.right / GR.q.length * 100); renderGram(); break;
     case "grAgain": grStart(); renderGram(); break;
     case "grExit": GR.src = ""; grStart(); renderGram(); break;
