@@ -912,6 +912,13 @@ function gVoice(){ if (aiProv() !== "gemini" || !aiKey()) return ""; const v = S
 function audioCtx(){ if (!actx){ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; actx = new AC(); } if (actx.state === "suspended") actx.resume(); return actx; }
 /* iPhone only lets audio start from a tap: unlock the audio context on the first touch */
 document.addEventListener("pointerdown", () => { if (gVoice()) audioCtx(); }, {capture:true, passive:true});
+/* run fn once neither the device voice nor the Gemini voice is playing, plus a short gap */
+function whenQuiet(fn){
+  const t0 = Date.now();
+  const check = () => { let busy = !!curSrc; try { busy = busy || (hasTTS && (speechSynthesis.speaking || speechSynthesis.pending)); } catch(e){}
+    if (busy && Date.now() - t0 < 30000){ setTimeout(check, 200); return; } setTimeout(fn, 600); };
+  check();
+}
 function stopG(){ if (curSrc){ const s = curSrc; curSrc = null; s.onended = null; try { s.stop(); } catch(e){} } }
 async function geminiTTS(text, voice){
   const ck = voice + "|" + paceText() + "|" + text; if (TTS_CACHE.has(ck)) return TTS_CACHE.get(ck);
@@ -1074,7 +1081,7 @@ function micStop(silent){
   micPaint();
 }
 /* ---------- Gemini ear: record the answer and let Gemini transcribe it (much better with accents and technical terms) ---------- */
-const REC = {stream:null, mr:null, chunks:[], ac:null, iv:0, relT:0, keep:false, t:0, tk:0, busy:false};
+const REC = {stream:null, mr:null, chunks:[], ac:null, iv:0, relT:0, keep:false, t:0, tk:0, busy:false, vad:false, voiced:0};
 const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && (window.AudioContext || window.webkitAudioContext));
 /* Gemini text models out of quota until this time (per device): speaking falls back to the browser recognizer */
 function gChatOff(){ try { return +localStorage.getItem("wj-english-lab-chatoff") || 0; } catch(e){ return 0; } }
@@ -1090,13 +1097,15 @@ async function recStart(ctx, onDone){
   if (!MIC.on || MIC.mode !== "rec") return false;   /* stopped while waiting for permission */
   const mime = ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
   const mr = new MediaRecorder(REC.stream, mime ? {mimeType:mime} : undefined);
-  REC.mr = mr; REC.chunks = []; REC.keep = false; REC.t = Date.now();
+  REC.mr = mr; REC.chunks = []; REC.keep = false; REC.t = Date.now(); REC.vad = false; REC.voiced = 0;
   mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
   mr.onstop = () => {
     const dur = Date.now() - REC.t; REC.mr = null;
     REC.relT = setTimeout(recRelease, 60000);   /* keep the mic stream a minute so the next turn starts instantly */
     if (!REC.keep) return;
     if (dur < 700 || !REC.chunks.length){ toast("沒有錄到聲音，再說一次，或直接打字"); return; }
+    /* the level meter heard (almost) no voice: don't send silence or background noise to Gemini */
+    if (REC.vad && REC.voiced < 400){ toast("沒有聽到你說話，準備好再按 🎤 開始說，或直接打字"); return; }
     const blob = new Blob(REC.chunks, {type: mr.mimeType || mime || "audio/webm"}), ms = MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : dur;
     if (ctx === "ai") aiSendAudio(blob, ms); else recTranscribe(blob, ms, ctx, onDone, tk);
   };
@@ -1105,14 +1114,16 @@ async function recStart(ctx, onDone){
   try {
     const AC = window.AudioContext || window.webkitAudioContext; REC.ac = new AC(); if (REC.ac.state === "suspended") REC.ac.resume();
     const an = REC.ac.createAnalyser(); an.fftSize = 1024; REC.ac.createMediaStreamSource(REC.stream).connect(an);
-    const buf = new Float32Array(an.fftSize); let floor = 0.005; const t0 = Date.now();
+    const buf = new Float32Array(an.fftSize); let floor = 0.005; const t0 = Date.now(); REC.vad = true; REC.voiced = 0;
     REC.iv = setInterval(() => {
       if (!MIC.on || MIC.mode !== "rec"){ clearInterval(REC.iv); return; }
       an.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
       const rms = Math.sqrt(s / buf.length), now = Date.now();
       if (now - t0 < 300){ floor = Math.min(0.03, Math.max(floor, rms)); return; }
-      if (rms > Math.max(0.012, floor * 2.5)){ if (!MIC.t0){ MIC.t0 = now; micPaint(); } MIC.t1 = now; }
+      if (rms > Math.max(0.015, floor * 3)){ REC.voiced += 100; if (!MIC.t0 && REC.voiced >= 300){ MIC.t0 = now - 300; micPaint(); } MIC.t1 = now; }
       if (MIC.t0 && autoSend() && now - MIC.t1 > silenceMs(MIC.ctx)) micStop(false);
+      /* nobody spoke: close the mic instead of recording silence */
+      else if (!MIC.t0 && now - t0 > 15000){ micStop(true); toast("沒有聽到聲音，麥克風先關閉。準備好再按 🎤 開始說"); }
       else if (now - t0 > 90000) micStop(false);
     }, 100);
   } catch(e){ /* no level meter: the user presses 「說完了」 */ }
@@ -1355,7 +1366,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.1", APP_DATE = "2026-12-02";
+const APP_VERSION = "v5.2", APP_DATE = "2026-12-02";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2048,7 +2059,7 @@ How to talk:
 WJ speaks his turns. Each one arrives either as an audio recording or as text from the browser's speech recognition, which often mishears a Taiwanese accent and technical terms (it may turn "No, it's a secret" into "Now its secrets", or "part of" into "the parts of"). Words he may use: TCAD, implant dose, doping profile, mesh, calibration, SIMS, threshold voltage, leakage, foundry, tape-out, PDK, process window, wafer, device simulation.
 
 Answer in exactly this format, four lines, nothing else:
-HEARD: <what WJ actually said in his last turn. From audio: transcribe it faithfully, keeping his own grammar and word choices (do not fix them here), and spell technical terms correctly. From recognized text: when it is garbled, reconstruct the words he most likely said, still keeping his grammar.>
+HEARD: <what WJ actually said in his last turn. If his recording has no clear speech from him (silence, background noise, or only the app's own voice), write exactly "HEARD: (none)" and nothing else at all. From audio: transcribe it faithfully, keeping his own grammar and word choices (do not fix them here), and spell technical terms correctly. From recognized text: when it is garbled, reconstruct the words he most likely said, still keeping his grammar.>
 FIX: <the HEARD sentence> => <a corrected, more natural version> [tag]
 REPLY: <what you say next, in character>
 HINT: <one natural sentence WJ could say next>
@@ -2058,7 +2069,7 @@ function parseAI(text){
   const o = {heard:"", fix:null, reply:"", hint:""}; let cur = null;
   String(text).split(/\r?\n/).forEach(line => {
     const s = line.trim().replace(/\*\*/g, ""); let m;
-    if ((m = s.match(/^HEARD\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim().replace(/^["“]|["”]$/g, ""); if (v && !/^none\.?$/i.test(v)) o.heard = v; return; }
+    if ((m = s.match(/^HEARD\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim().replace(/^["“]|["”]$/g, ""); if (/^\(?\s*(none|silence|no speech|inaudible)\s*\)?\.?$/i.test(v)) o.silent = true; else if (v) o.heard = v; return; }
     if ((m = s.match(/^FIX\s*[:：]\s*(.*)$/i))){ cur = null; const v = m[1].trim(); const mm = v.match(/^(.+?)\s*(?:=>|→|->)\s*(.+)$/);
       if (mm && !/^none\b/i.test(v)){ const tg = tagOf(mm[2]); o.fix = {w: mm[1].replace(/^["“]|["”]$/g, ""), r: tg.text.replace(/^["“]|["”]$/g, ""), c: tg.tag}; } }
     else if ((m = s.match(/^REPLY\s*[:：]\s*(.*)$/i))){ o.reply = m[1]; cur = "reply"; }
@@ -2078,6 +2089,11 @@ async function aiTurn(){
     AI.msgs.push({role:"assistant", content: out.content.length ? out.content : out.text});
     const p = parseAI(out.text);
     const prev = AI.view[AI.view.length - 1];
+    /* a recording with no speech: forget this turn, don't answer it, and leave the mic off */
+    if (prev && prev.who === "me" && prev.pending && (p.silent || (!p.heard && !p.reply))){
+      AI.msgs.splice(-2, 2); AI.view.pop(); AI.busy = false; renderAI();
+      toast("沒有聽到你說話，這次不算。準備好再按 🎤 開始說"); return;
+    }
     if (prev && prev.who === "me"){
       /* show what the AI understood; keep the raw browser transcript only if it differs */
       const um = AI.msgs[AI.msgs.length - 2];
@@ -2095,7 +2111,7 @@ async function aiTurn(){
     aiSpeak(p.reply, () => {
       if (!AI.started || AI.busy || currentView() !== "talk" || TK.mode !== "ai") return;
       if (AI.closing){ aiEnd(); return; }
-      if (AI.hands) micStart("ai", onMicDone("ai")); });
+      if (AI.hands) whenQuiet(() => { if (AI.started && !AI.busy && currentView() === "talk" && TK.mode === "ai" && !MIC.on) micStart("ai", onMicDone("ai")); }); });
   } catch(e){
     AI.busy = false;
     const last = AI.msgs[AI.msgs.length - 1];
