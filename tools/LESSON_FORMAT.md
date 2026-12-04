@@ -42,6 +42,10 @@ Do not include personal holdings, amounts or anything private: use general marke
     "a": "A model answer."
   },
 
+  "dictation": [                            // 5–6 key sentences from this lesson (10–20 words) for the dictation bank, with Chinese
+    ["Foreign investors have been net sellers for ten days in a row.", "外資已經連續十天賣超。"]
+  ],
+
   "grammar": [                              // 4–6 items built from sentences in this lesson; mix both types
     {"c": "tense", "t": "mc", "q": "Foreign investors ___ for ten days in a row.", "o": ["have sold", "sell", "are sell", "sold"], "a": 0, "zh": "中文解析"},
     {"c": "art", "t": "fix", "q": "Fed is expected to raise rates in December.", "a": "The Fed is expected to raise rates in December.", "zh": "中文解析"}

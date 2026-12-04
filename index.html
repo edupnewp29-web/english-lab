@@ -222,7 +222,7 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
 <script>
 "use strict";
 /* ================= CONTENT ================= */
-const CATS = { t:"技術討論", m:"會議用語", p:"簡報 Q&A", d:"日常閒聊", my:"我的句子" };
+const CATS = { t:"技術討論", m:"會議用語", p:"簡報 Q&A", d:"日常閒聊", ph:"TCAD 物理", fi:"財經", my:"我的句子" };
 const PHRASES = {
  t:[
   ["The simulation results agree well with the measured I-V curves.","模擬結果與量測的 I-V 曲線吻合良好。"],
@@ -550,6 +550,204 @@ const WTASKS = [
 const WCHECK = {Email:["開頭一句就說明目的","有具體的請求、時程或下一步","語氣禮貌，有結尾問候","一段一個重點，句子不要太長"], Report:["第一句就是結論","有具體數字","說明對團隊或客戶的影響","有下一步"], Profile:["用第一人稱","有年資和專長","至少一個具體成果","結尾邀請對方聯繫"], Opinion:["第一句表明立場","每個理由都有例子","有轉折（However）","結論呼應開頭"]};
 
 /* ================= ITEMS ================= */
+/* More built-in sentences (2026-12). They are APPENDED to each category so existing ids (t1…t15 etc.) keep their review progress.
+   New categories ph (physics) and fi (finance) start at ph1 / fi1. Never reorder: ids are category + position. */
+const PHRASES_MORE = {
+ t:[
+  ["The mesh near the junction is too coarse to resolve the electric field peak.","接面附近的網格太粗，解析不出電場峰值。"],
+  ["We need a finer time step to capture the transient behavior.","需要更小的時間步長才能捕捉暫態行為。"],
+  ["The simulation didn't converge at high drain bias.","在高汲極偏壓下模擬沒有收斂。"],
+  ["Let's compare the doping profile with the SIMS data first.","我們先把摻雜分佈和 SIMS 數據比對。"],
+  ["The threshold voltage shifted by about thirty millivolts after the anneal.","退火後閾值電壓偏移了約 30 毫伏。"],
+  ["Self-heating becomes significant in nanosheet devices.","自熱效應在 nanosheet 元件中變得顯著。"],
+  ["This model overestimates the drive current by roughly ten percent.","這個模型把驅動電流高估了大約 10%。"],
+  ["Let's sweep the implant dose to see how sensitive the threshold voltage is.","我們掃一下植入劑量，看看閾值電壓有多敏感。"],
+  ["The leakage is dominated by band-to-band tunneling at this bias.","在這個偏壓下漏電主要來自能帶間穿隧。"],
+  ["Can you check whether the contact resistance is included?","你可以確認一下有沒有包含接觸電阻嗎？"],
+  ["The variability mainly comes from random dopant fluctuation.","變異主要來自隨機摻雜擾動。"],
+  ["We tuned the trap density to match the subthreshold slope.","我們調整缺陷密度來吻合次臨界斜率。"],
+  ["The stress from the epitaxial layer improves hole mobility.","磊晶層的應力提升了電洞遷移率。"],
+  ["This structure is too large to simulate in full three dimensions.","這個結構太大，無法做完整的 3D 模擬。"],
+  ["We can use symmetry to cut the simulation time in half.","我們可以利用對稱性把模擬時間減半。"],
+  ["The breakdown voltage is lower than the design target.","崩潰電壓低於設計目標。"],
+  ["The quantum correction changes the gate capacitance noticeably.","量子修正明顯改變了閘極電容。"],
+  ["We need more measured data at low temperature.","我們需要更多低溫的量測數據。"],
+  ["The deck runs fine on one CPU but crashes on the cluster.","這個 deck 在單一 CPU 上跑得好好的，在叢集上卻當掉。"],
+  ["Our results suggest that the spacer width is the key parameter.","我們的結果顯示 spacer 寬度是關鍵參數。"],
+  ["The hot-carrier degradation is worse on the drain side.","熱載子劣化在汲極側比較嚴重。"],
+  ["Let's freeze the model before the next tape-out.","下次 tape-out 前把模型凍結吧。"],
+  ["The simulated capacitance is consistent with the C-V measurement.","模擬的電容和 C-V 量測一致。"],
+  ["We used machine learning to speed up the calibration loop.","我們用機器學習加快校正流程。"],
+  ["I'd like to double-check the boundary conditions before we conclude.","下結論前我想再確認一次邊界條件。"]
+ ],
+ m:[
+  ["Let's get started, since everyone is here.","大家都到了，我們開始吧。"],
+  ["The purpose of today's meeting is to agree on the schedule.","今天會議的目的是確認時程。"],
+  ["Could you give us a quick update on your part?","可以簡單更新一下你負責的部分嗎？"],
+  ["I'm afraid we're running out of time.","恐怕我們時間快不夠了。"],
+  ["Let's take this offline and discuss it after the meeting.","這個會後再私下討論吧。"],
+  ["Sorry, could you repeat the last point?","抱歉，可以再說一次最後一點嗎？"],
+  ["I agree with the direction, but the timeline looks too aggressive.","我同意方向，但時程看起來太趕了。"],
+  ["Can we move on to the next item on the agenda?","我們可以進到議程的下一項嗎？"],
+  ["Who will take the action item on this?","這個待辦事項誰負責？"],
+  ["Let's park this topic and come back to it if we have time.","這個議題先放著，有時間再回來談。"],
+  ["We need a decision on this by Friday.","這件事週五前需要做決定。"],
+  ["Could you share your screen, please?","可以請你分享螢幕嗎？"],
+  ["I think you're on mute.","你好像靜音了。"],
+  ["Let's circle back to this next week.","這個下週再回來討論。"],
+  ["That's a good question; let me follow up with the team.","好問題，我回去跟團隊確認後再回覆。"],
+  ["Just to be clear, are we talking about the old version or the new one?","確認一下，我們說的是舊版還是新版？"],
+  ["I'd like to add one more point before we close.","結束前我想再補充一點。"],
+  ["Does anyone have any concerns about this plan?","大家對這個計畫有任何疑慮嗎？"],
+  ["We're on track for the first milestone.","第一個里程碑的進度正常。"],
+  ["We're about two weeks behind schedule.","我們落後進度大約兩週。"],
+  ["What's the main risk if we go ahead?","如果我們繼續推進，主要的風險是什麼？"],
+  ["I'll send out the meeting minutes this afternoon.","我今天下午會把會議紀錄寄出去。"],
+  ["Let's schedule a follow-up meeting with the customer.","我們再跟客戶約一次後續會議吧。"],
+  ["Thanks, everyone, that's all for today.","謝謝大家，今天就到這裡。"],
+  ["Before we wrap up, are there any other questions?","結束前，還有其他問題嗎？"]
+ ],
+ p:[
+  ["Thank you for the question; that's an important point.","謝謝您的提問，這是個重要的問題。"],
+  ["Let me go back to the previous slide.","我回到上一張投影片。"],
+  ["The left panel shows the measured data, and the right panel shows the simulation.","左邊是量測數據，右邊是模擬結果。"],
+  ["The short answer is yes, but there are some limitations.","簡單的答案是可以，但有一些限制。"],
+  ["We haven't tested that condition yet.","那個條件我們還沒有測試。"],
+  ["That's beyond the scope of this study, but it's a great idea.","那超出這次研究的範圍，但這是個好點子。"],
+  ["I'm not sure I fully understand the question; could you rephrase it?","我不太確定理解您的問題，可以換個方式說嗎？"],
+  ["Our main conclusion is that the model is accurate within five percent.","我們的主要結論是模型的準確度在 5% 以內。"],
+  ["The error bars show the variation across three wafers.","誤差線代表三片晶圓之間的變異。"],
+  ["We expect the benefit to be even larger at the next node.","我們預期在下一個節點效益會更大。"],
+  ["I'd be happy to discuss the details after the session.","很樂意在會後討論細節。"],
+  ["To answer your question, we used the default parameters.","回答您的問題，我們用的是預設參數。"],
+  ["Good point; we should have included that comparison.","說得好，我們應該加入那個比較。"],
+  ["The data on this slide is still preliminary.","這張投影片的數據還是初步的。"],
+  ["Let me explain why we chose this approach.","讓我說明我們為什麼選擇這個方法。"],
+  ["In summary, there are three key takeaways.","總結來說，有三個重點。"],
+  ["We're currently working with the fab to verify this result.","我們目前正在和晶圓廠合作驗證這個結果。"],
+  ["I don't have the exact number with me, but I can send it to you.","我手邊沒有確切數字，但可以寄給您。"],
+  ["That's a fair concern, and here's how we addressed it.","這是合理的疑慮，我們是這樣處理的。"],
+  ["This assumption holds as long as the temperature stays below one hundred degrees.","只要溫度維持在 100 度以下，這個假設就成立。"],
+  ["Compared with last year, the simulation time dropped by half.","和去年相比，模擬時間減少了一半。"],
+  ["Let me show you a quick demo of the flow.","我快速示範一下這個流程。"],
+  ["Are there any other questions before I move on?","繼續之前還有其他問題嗎？"],
+  ["I'll leave you with this final slide.","最後用這張投影片作結。"],
+  ["Thank you for your attention.","謝謝各位的聆聽。"]
+ ],
+ d:[
+  ["How was your weekend?","你週末過得怎麼樣？"],
+  ["I went hiking with my family on Sunday.","週日我和家人去爬山。"],
+  ["The weather has been really nice lately.","最近天氣真的很好。"],
+  ["Have you tried the new restaurant near the office?","你試過公司附近那家新餐廳嗎？"],
+  ["I'm trying to exercise at least three times a week.","我盡量一週運動至少三次。"],
+  ["I've started cycling to work twice a week.","我開始一週騎兩次腳踏車上班。"],
+  ["Are you going anywhere for the holidays?","假期你有要去哪裡嗎？"],
+  ["I usually play table tennis after work.","我下班後通常會打桌球。"],
+  ["My daughter just started university this year.","我女兒今年剛上大學。"],
+  ["It's been a busy week, but things are getting better.","這週很忙，但情況漸漸好轉了。"],
+  ["Do you have any recommendations for a good book?","你有推薦什麼好書嗎？"],
+  ["I've been learning to cook on weekends.","我最近週末在學做菜。"],
+  ["That sounds like a lot of fun.","聽起來很好玩。"],
+  ["How long have you been working here?","你在這裡工作多久了？"],
+  ["I grew up in a small town in the south of Taiwan.","我在台灣南部的一個小鎮長大。"],
+  ["Let's grab a coffee sometime this week.","這週找時間一起喝杯咖啡吧。"],
+  ["I'm not much of a morning person.","我不太是早起的人。"],
+  ["The food here is great, especially the noodles.","這裡的食物很棒，尤其是麵。"],
+  ["Have you been to Taiwan before?","你以前來過台灣嗎？"],
+  ["I'd recommend visiting Taroko Gorge if you have time.","有時間的話推薦你去太魯閣。"],
+  ["What do you usually do to relax?","你平常都怎麼放鬆？"],
+  ["I've been watching a lot of documentaries recently.","我最近看了很多紀錄片。"],
+  ["It was nice talking to you.","很高興和你聊天。"],
+  ["Let's keep in touch.","保持聯絡喔。"],
+  ["Have a safe trip back home.","回家路上平安。"]
+ ],
+ ph:[
+  ["Electrons and holes are the two types of charge carriers in a semiconductor.","電子和電洞是半導體中的兩種載子。"],
+  ["The band gap of silicon is about one point one electron volts at room temperature.","室溫下矽的能隙約為 1.1 電子伏特。"],
+  ["Doping with phosphorus creates an n-type region.","摻雜磷會形成 n 型區域。"],
+  ["Boron is the most common p-type dopant in silicon.","硼是矽中最常見的 p 型摻雜物。"],
+  ["The Fermi level moves closer to the conduction band in n-type material.","n 型材料中費米能階會更靠近導帶。"],
+  ["Drift current is driven by the electric field.","漂移電流由電場驅動。"],
+  ["Diffusion current flows from high to low carrier concentration.","擴散電流從高載子濃度流向低濃度。"],
+  ["Mobility drops at high doping because of impurity scattering.","高摻雜時因雜質散射，遷移率會下降。"],
+  ["At high electric fields, the carrier velocity saturates.","在高電場下，載子速度會飽和。"],
+  ["A depletion region forms at the p-n junction.","p-n 接面會形成空乏區。"],
+  ["Under reverse bias, the depletion width increases.","逆向偏壓下，空乏區寬度會增加。"],
+  ["The built-in potential depends on the doping on both sides.","內建電位取決於兩側的摻雜濃度。"],
+  ["When the gate voltage exceeds the threshold, an inversion layer forms.","閘極電壓超過閾值時，會形成反轉層。"],
+  ["The ideal subthreshold swing at room temperature is sixty millivolts per decade.","室溫下理想的次臨界擺幅是每十倍 60 毫伏。"],
+  ["Thinner gate oxides give better gate control but higher leakage.","較薄的閘極氧化層有更好的閘控，但漏電較高。"],
+  ["High-k dielectrics allow a thicker physical layer with the same capacitance.","高介電常數材料可以在相同電容下使用較厚的實體層。"],
+  ["Short-channel effects make the threshold voltage depend on the gate length.","短通道效應讓閾值電壓隨閘極長度改變。"],
+  ["Drain-induced barrier lowering reduces the threshold voltage at high drain bias.","汲極引致能障降低會在高汲極偏壓時降低閾值電壓。"],
+  ["Quantum confinement shifts the effective band gap in very thin channels.","量子侷限會改變極薄通道的有效能隙。"],
+  ["Tunneling becomes important when barriers are only a few nanometers thick.","當能障只有幾奈米厚時，穿隧變得重要。"],
+  ["Shockley-Read-Hall recombination happens through traps in the band gap.","SRH 復合是透過能隙中的缺陷發生。"],
+  ["Auger recombination dominates at very high carrier densities.","在極高載子密度下，歐傑復合佔主導。"],
+  ["Impact ionization can trigger avalanche breakdown.","碰撞游離可能引發雪崩崩潰。"],
+  ["Thermal conductivity drops sharply in nanoscale structures.","奈米尺度結構的熱傳導率會急遽下降。"],
+  ["Strain changes the band structure and therefore the mobility.","應變會改變能帶結構，進而改變遷移率。"],
+  ["Compressive strain improves hole mobility in p-type transistors.","壓縮應變能提升 p 型電晶體的電洞遷移率。"],
+  ["Interface traps degrade the subthreshold slope.","介面缺陷會使次臨界斜率變差。"],
+  ["Fixed oxide charge shifts the flat-band voltage.","氧化層固定電荷會使平帶電壓偏移。"],
+  ["The work function of the gate metal sets the threshold voltage.","閘極金屬的功函數決定閾值電壓。"],
+  ["Ion implantation damages the crystal, so an anneal is needed.","離子植入會損傷晶格，所以需要退火。"],
+  ["During annealing, dopants diffuse and become electrically active.","退火過程中，摻雜物會擴散並被活化。"],
+  ["Transient enhanced diffusion makes junctions deeper than expected.","暫態增強擴散會讓接面比預期更深。"],
+  ["Channeling occurs when ions travel along crystal directions.","當離子沿著晶格方向前進時會發生通道效應。"],
+  ["Contact resistance becomes a major part of the total resistance at small dimensions.","在小尺寸時，接觸電阻成為總電阻的主要部分。"],
+  ["Electromigration limits the current density in metal lines.","電遷移限制了金屬導線的電流密度。"],
+  ["Bias temperature instability shifts the threshold voltage over time.","偏壓溫度不穩定性會讓閾值電壓隨時間漂移。"],
+  ["Gate-all-around transistors wrap the gate completely around the channel.","環繞式閘極電晶體的閘極完全包住通道。"],
+  ["Wide band gap materials like gallium nitride can handle higher voltages.","像氮化鎵這種寬能隙材料可以承受更高電壓。"],
+  ["Drift-diffusion models are fast but miss some non-local effects.","漂移擴散模型很快，但會漏掉一些非局部效應。"],
+  ["Monte Carlo simulation tracks individual carriers and their scattering events.","蒙地卡羅模擬會追蹤個別載子和它們的散射事件。"]
+ ],
+ fi:[
+  ["The central bank raised interest rates by a quarter of a percentage point.","央行升息一碼（0.25 個百分點）。"],
+  ["Higher interest rates usually put pressure on growth stocks.","升息通常會對成長股造成壓力。"],
+  ["Inflation came in higher than expected last month.","上個月通膨高於預期。"],
+  ["The market rallied after the earnings report.","財報公布後市場大漲。"],
+  ["Foreign investors were net sellers for the third day in a row.","外資連續第三天賣超。"],
+  ["The index closed slightly higher, led by semiconductor stocks.","指數小幅收高，由半導體股領漲。"],
+  ["Trading volume was lower than usual because of the holiday.","因為假期，成交量比平常低。"],
+  ["The Taiwan dollar weakened against the US dollar.","新台幣對美元走貶。"],
+  ["Bond yields rose as investors expected more rate hikes.","投資人預期會再升息，債券殖利率上升。"],
+  ["Diversification helps reduce the risk of a single stock.","分散投資有助於降低單一股票的風險。"],
+  ["An index fund simply tracks the overall market.","指數型基金就是追蹤整體市場。"],
+  ["Dollar-cost averaging means investing a fixed amount regularly.","定期定額就是定期投入固定金額。"],
+  ["The price-to-earnings ratio is high compared with its history.","本益比和歷史相比偏高。"],
+  ["Revenue grew by twenty percent year over year.","營收年增 20%。"],
+  ["The company raised its full-year guidance.","公司上調了全年財測。"],
+  ["Gross margin improved thanks to higher utilization.","由於產能利用率提高，毛利率改善了。"],
+  ["Demand for AI servers remains very strong.","AI 伺服器的需求依然非常強勁。"],
+  ["The market is worried about an economic slowdown.","市場擔心經濟放緩。"],
+  ["Oil prices jumped because of tensions in the Middle East.","中東緊張局勢使油價大漲。"],
+  ["Volatility usually increases before a major policy decision.","重大政策決定之前，波動通常會增加。"],
+  ["The stock is trading near its fifty-two-week high.","這檔股票的價格接近 52 週高點。"],
+  ["Investors are taking profits after a strong rally.","強勁上漲後，投資人正在獲利了結。"],
+  ["A strong labor market makes another rate hike more likely.","就業市場強勁，使再次升息的可能性提高。"],
+  ["Tariffs could raise costs for companies and consumers.","關稅可能提高企業和消費者的成本。"],
+  ["Exports hit a record high last quarter.","上一季出口創下新高。"],
+  ["Rebalancing keeps your portfolio close to its target allocation.","再平衡讓投資組合維持在目標配置附近。"],
+  ["Long-term investors shouldn't react to short-term noise.","長期投資人不應該對短期雜訊過度反應。"],
+  ["Cash flow is more important than reported earnings.","現金流比帳面盈餘更重要。"],
+  ["The company plans to buy back shares this year.","公司計畫今年買回庫藏股。"],
+  ["Dividend yield is the annual dividend divided by the share price.","殖利率是年度股利除以股價。"],
+  ["Futures positions show how foreign investors are betting on the index.","期貨部位顯示外資如何押注指數。"],
+  ["The market has already priced in the rate hike.","市場已經反映了升息的預期。"],
+  ["Memory chip prices are recovering after a long downturn.","記憶體價格在長期低迷後正在回升。"],
+  ["Capital expenditure on advanced nodes keeps increasing.","先進製程的資本支出持續增加。"],
+  ["A recession is usually defined as two quarters of negative growth.","經濟衰退通常定義為連續兩季負成長。"],
+  ["Emerging markets are sensitive to changes in the US dollar.","新興市場對美元變化很敏感。"],
+  ["Leverage can magnify both gains and losses.","槓桿會同時放大獲利和虧損。"],
+  ["The yield curve is still inverted.","殖利率曲線仍然倒掛。"],
+  ["Valuations look stretched after this year's rally.","經過今年的上漲後，估值看起來偏高。"],
+  ["It's important to keep an emergency fund before investing.","投資前保留緊急預備金很重要。"]
+ ]
+};
+Object.entries(PHRASES_MORE).forEach(([k, arr]) => { PHRASES[k] = (PHRASES[k] || []).concat(arr); });
+
 const BUILTIN = [];
 Object.keys(PHRASES).forEach(c => PHRASES[c].forEach((p,i) => BUILTIN.push({id:c+(i+1),kind:"phrase",cat:c,en:p[0],zh:p[1]})));
 VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],zh:v[1],ex:v[2]}));
@@ -1368,6 +1566,7 @@ function renderAll(){ show(); }
 /* ================= HOME ================= */
 let importArmed = false;
 function renderHome(){
+  importLessonSentences();
   const pd = dueList("phrase").length, pn = newList("phrase").length, vd = dueList("vocab").length, vn = newList("vocab").length;
   const st = S.state.streak; const streak = (st.last === today() || st.last === yesterday()) ? st.count : 0;
   const sp = S.log.speak.filter(r => r.d === today());
@@ -1404,7 +1603,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.3", APP_DATE = "2026-12-04";
+const APP_VERSION = "v5.4", APP_DATE = "2026-12-04";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1612,11 +1811,39 @@ document.addEventListener("change", e => {
 /* ================= PRACTICE ================= */
 const PR = {mode:"dict", src:"today", queue:[], idx:0, checked:false, result:null, hide:false, reveal:false, finished:false, total:0};
 function startPractice(){
-  let q;
-  if (PR.src === "today") q = todayQueue("phrase");
+  let q; importLessonSentences();
+  if (PR.src === "ai") q = (PR.aiIds || []).map(id => allItems().find(i => i.id === id)).filter(Boolean);
+  else if (PR.src === "today") q = todayQueue("phrase");
   else if (PR.src === "my") q = shuffle(S.custom.items.filter(i => i.kind === "phrase"));
   else q = shuffle(BUILTIN.filter(i => i.kind === "phrase" && i.cat === PR.src));
   PR.queue = q; PR.idx = 0; PR.total = q.length; PR.checked = false; PR.result = null; PR.reveal = false; PR.finished = q.length === 0; PR.day = today(); PR.read = null;
+}
+const AI_TOPIC = {t:"technical TCAD and device-simulation discussions between engineers", m:"meetings: running a meeting, agreeing, disagreeing, action items",
+  p:"presenting results and answering questions after a technical talk", d:"friendly small talk with colleagues: weekends, sports, travel, food, family",
+  ph:"semiconductor device physics explained clearly (carriers, junctions, MOSFETs, FinFET/GAA, reliability, process)", fi:"finance and markets: interest rates, stocks, foreign investors, earnings, ETFs, the economy"};
+async function prAiNew(){
+  if (PR.aiBusy) return;
+  const cat = AI_TOPIC[PR.src] ? PR.src : PR.src === "ai" ? (PR.aiCat || "t") : ["t","m","p","d","ph","fi"][Math.floor(Math.random() * 6)];
+  const lv = lvOf("listen"), len = ["8–12","10–15","12–18","14–22","16–26"][lv - 1];
+  PR.aiBusy = true; renderPractice();
+  try {
+    const have = allItems().filter(i => i.kind === "phrase" && i.cat === cat).slice(-30).map(i => i.en).join("\n");
+    const out = await callClaude(`You write English dictation sentences for WJ, a TCAD director at a semiconductor foundry in Taiwan (listening level ${LV_CEFR[lv - 1]}).
+Topic: ${AI_TOPIC[cat]}.
+Write 10 NEW, natural, useful sentences of ${len} words each, the kind people really say at work. Vary grammar and vocabulary; use correct physics and realistic numbers.
+Do not repeat or closely paraphrase these existing sentences:
+${have}
+Reply with exactly 10 lines in this format and nothing else:
+<English sentence> | <Traditional Chinese translation>`, [{role:"user", content:"Write the 10 sentences."}], 2000);
+    const items = out.text.split(/\r?\n/).map(l => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").replace(/\*\*/g, "").split(/\s*[|｜]\s*/)).filter(x => x.length >= 2 && /[a-z]/i.test(x[0]) && wordCount(x[0]) >= 4).slice(0, 10);
+    if (items.length < 3) throw new Error("AI 回傳的格式不完整，請再試一次");
+    addItems(items.map(x => ({en: x[0].trim(), zh: x[1].trim()})), "AI 聽寫：" + CATS[cat]);
+    const ens = new Set(items.map(x => x[0].trim().toLowerCase()));
+    PR.aiIds = allItems().filter(i => ens.has(i.en.trim().toLowerCase())).map(i => i.id); PR.aiCat = cat; PR.src = "ai";
+    PR.aiBusy = false; startPractice(); renderPractice(); toast(`${PR.aiIds.length} 句新句子已加入「我的句子」`);
+    return;
+  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  PR.aiBusy = false; renderPractice();
 }
 function renderPractice(){
   const srcChips = [["today","今日複習"]].concat(Object.keys(CATS).map(k => [k, CATS[k]]));
@@ -1659,7 +1886,8 @@ function renderPractice(){
   const host = PR.mode === "dict" ? $("#lsnBody") : $("#talkBody"); if (!host) return;
   host.innerHTML = `
     ${PR.mode === "dict" ? `<p class="small muted">聽一句、打出來。按 Enter 檢查，數字鍵 1–4 評分。</p>` : `<p class="small muted">播放 → 跟著唸（「跟讀 ×3」會留停頓）→ 按 🎤 唸一次看清不清楚。</p>`}
-    <div class="chips">${srcChips.map(c => `<button class="chip${PR.src === c[0] ? " on" : ""}" data-psrc="${c[0]}">${c[1]}</button>`).join("")}</div>
+    <div class="chips" style="flex-wrap:wrap">${srcChips.map(c => `<button class="chip${PR.src === c[0] ? " on" : ""}" data-psrc="${c[0]}">${c[1]}</button>`).join("")}${PR.src === "ai" ? `<button class="chip on">✨ AI 新句</button>` : ""}</div>
+    ${aiKey() ? `<div class="row"><button class="btn small" id="prAiNew" ${PR.aiBusy ? "disabled" : ""}>${PR.aiBusy ? "AI 出題中…" : `✨ 換一批：AI 出 10 句新句子（${esc(CATS[PR.src] || (PR.src === "ai" ? "同主題" : "混合主題"))}）`}</button></div>` : ""}
     ${PR.mode === "shadow" ? `<label class="row small"><input type="checkbox" id="shHide" ${PR.hide ? "checked" : ""}> 盲跟讀：先隱藏文字，只靠聽</label>` : ""}
     <div class="row between small muted"><span>${item ? `第 ${PR.idx+1} / ${PR.total} 句` : ""}</span><span>${PR.mode === "dict" ? "聽力" : "口說"} Lv${lvOf(PR.mode === "dict" ? "listen" : "speak")} · 語速 ${baseRate()}×</span></div>
     <div class="progress"><i style="width:${pct}%"></i></div>
@@ -2715,6 +2943,20 @@ function smartCard(){
    (tools/push_lesson.py). Each lesson reuses the normal exercises: reading, listening, quick answers, AI role-play,
    a writing task, grammar questions and vocabulary. Format: tools/LESSON_FORMAT.md */
 const DL = {id:null, showText:false, ans:{}, checked:false};
+/* each lesson gives 5–6 sentences to 我的句子 (its "dictation" list, or sentences from the article) — once per lesson, flag synced in log.done */
+function lessonSentences(l){
+  if (Array.isArray(l.dictation) && l.dictation.length) return l.dictation.map(x => Array.isArray(x) ? {en: x[0], zh: x[1] || ""} : {en: x.en || "", zh: x.zh || ""});
+  const sents = ((l.article && l.article.p) || []).join(" ").match(/[^.!?]+[.!?]/g) || [];
+  return sents.map(x => x.trim()).filter(x => { const n = wordCount(x); return n >= 8 && n <= 22; }).slice(0, 5).map(en => ({en, zh: ""}));
+}
+function importLessonSentences(){
+  let n = 0, flagged = false;
+  (S.custom.lessons || []).forEach(l => { const k = "Ld:" + l.id; if (S.log.done[k]) return;
+    n += addItems(lessonSentences(l).filter(x => x.en).map(x => ({en: x.en, zh: x.zh, src: "今日課：" + (l.title || "")})), "今日課");
+    S.log.done[k] = {d: today(), s: 1}; flagged = true; });
+  if (flagged) persist("log");
+  return n;
+}
 function lessonList(){ return (S.custom.lessons || []).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id).localeCompare(String(a.id))); }
 function lessonById(id){ return (S.custom.lessons || []).find(l => l.id === id); }
 function lessonTasks(){ return (S.custom.lessons || []).filter(l => l.write).map(l => ({id: "Lw-" + l.id, title: l.write.title || l.title, type: l.write.type || "今日課",
@@ -3202,6 +3444,7 @@ document.addEventListener("click", e => {
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "verCheck": checkUpdate(true); break;
+    case "prAiNew": prAiNew(); break;
     case "drShow": AI.drill.show = true; renderAI(); break;
     case "drRetry": AI.drill.res = null; AI.drill.ans = ""; renderAI(); break;
     case "drNext": { const D = AI.drill; D.i++; D.res = null; D.ans = ""; D.show = false;
