@@ -1268,11 +1268,49 @@ const CONTR = [[/\bcan't\b/g,"can not"],[/\bcannot\b/g,"can not"],[/\bwon't\b/g,
 function normText(s){
   let t = String(s).toLowerCase().replace(/[’‘`]/g,"'");
   t = t.replace(/(\d+)\s*%/g, "$1 percent").replace(/(\d),(\d{3})/g, "$1$2");
+  t = t.replace(/\b(\d{1,2})(st|nd|rd|th)\b/g, (m, n) => ({1:"first",2:"second",3:"third",4:"fourth",5:"fifth",6:"sixth",7:"seventh",8:"eighth",9:"ninth",10:"tenth"})[+n] || m);
   t = t.replace(/\b\d{1,4}\b/g, m => numWords(parseInt(m,10)));
   CONTR.forEach(([re, rep]) => { t = t.replace(re, rep); });
   return t;
 }
-function toks(s){ return normText(s).replace(/[-–—\/]/g," ").replace(/[^a-z0-9'\s]/g," ").replace(/'/g,"").split(/\s+/).filter(Boolean); }
+/* Different ways of writing the same thing count as the same word (Si = silicon, I-V = IV, nm = nanometers…).
+   Each row: [canonical, variants…]; a variant may be several words. Applied to both sides of every comparison. */
+const EQUIV = [
+  ["silicon","si"], ["germanium","ge"], ["sige","silicon germanium","si ge"], ["sio2","silicon dioxide","si o two","sio two","si o2"],
+  ["sin","silicon nitride","si3n4","si three n four"], ["sic","silicon carbide"], ["gaas","gallium arsenide"], ["gan","gallium nitride"],
+  ["hfo2","hafnium oxide","hafnium dioxide","hf o two"], ["tin","titanium nitride"],
+  ["iv","i v"], ["cv","c v"], ["vth","vt","v t","v t h","v th","threshold voltage"], ["vdd","v d d"], ["vds","v d s"], ["vgs","v g s"],
+  ["idsat","id sat","i d sat","i dsat"], ["ioff","i off"], ["rc","r c"],
+  ["mosfet","mos fet","m o s f e t"], ["finfet","fin fet"], ["gaa","gate all around","g a a"], ["cfet","c fet"], ["cmos","c mos"],
+  ["tcad","t cad"], ["sram","s ram"], ["dram","d ram"], ["pdk","p d k"], ["dibl","d i b l"], ["gidl","g i d l"], ["tddb","t d d b"],
+  ["bti","b t i"], ["nbti","n b t i"], ["hci","h c i"], ["sims","s i m s"], ["tem","t e m"], ["sem","s e m"], ["ldmos","l d mos"],
+  ["dtco","d t c o"], ["bsim","b sim"], ["ml","machine learning","m l"], ["ai","a i"], ["eda","e d a"], ["euv","e u v"],
+  ["ev","electron volt","electron volts","e v"], ["nm","nanometer","nanometers","nanometre","nanometres"], ["micron","microns","micrometer","micrometers","μm"],
+  ["mv","millivolt","millivolts","m v"], ["volt","volts","v"], ["ma","milliamp","milliamps","milliampere","milliamperes"], ["ghz","gigahertz"], ["mhz","megahertz"],
+  ["kelvin","k"], ["celsius","c"],
+  ["tapeout","tape out"], ["nanosheet","nano sheet"], ["nanowire","nano wire"], ["dataset","data set"], ["datasheet","data sheet"], ["workflow","work flow"],
+  ["setup","set up"], ["timeline","time line"], ["website","web site"], ["online","on line"], ["email","e mail"], ["ok","okay"],
+  ["modeling","modelling"], ["modeled","modelled"], ["behavior","behaviour"], ["optimize","optimise"], ["optimized","optimised"], ["optimization","optimisation"],
+  ["analyze","analyse"], ["analyzed","analysed"], ["center","centre"], ["color","colour"], ["fiber","fibre"], ["meter","metre"], ["program","programme"],
+  ["characterize","characterise"], ["characterization","characterisation"], ["normalize","normalise"], ["minimize","minimise"], ["maximize","maximise"],
+  ["utilize","utilise"], ["realize","realise"], ["organization","organisation"], ["favor","favour"], ["labor","labour"], ["license","licence"], ["gray","grey"],
+  ["versus","vs"], ["and","&"], ["percent","per cent"],
+  ["first","1st"], ["second","2nd"], ["third","3rd"], ["fourth","4th"], ["fifth","5th"], ["sixth","6th"], ["seventh","7th"], ["eighth","8th"], ["ninth","9th"], ["tenth","10th"]
+];
+/* compound words also match in the plural: "nano sheets" = "nanosheets" */
+const EQ_MAP = (() => { const m = []; EQUIV.forEach(([c, ...vs]) => [c, ...vs].forEach(v => { const seq = v.toLowerCase().replace(/[-\/]/g, " ").split(/\s+/); m.push([seq, c]);
+    if (seq.length > 1 && /^[a-z]{4,}$/.test(c) && /^[a-z]+$/.test(seq[seq.length - 1])) m.push([seq.slice(0, -1).concat(seq[seq.length - 1] + "s"), c + "s"]); }));
+  return m.sort((a, b) => b[0].length - a[0].length); })();
+function canon(t){
+  const out = [];
+  for (let i = 0; i < t.length;){
+    let hit = null;
+    for (const [seq, c] of EQ_MAP) if (seq.length <= t.length - i && seq.every((x, j) => t[i + j] === x)){ hit = [seq.length, c]; break; }
+    if (hit){ out.push(hit[1]); i += hit[0]; } else out.push(t[i++]);
+  }
+  return out;
+}
+function toks(s){ return canon(normText(String(s).replace(/&/g, " and ").replace(/(\d)(st|nd|rd|th)\b/gi, "$1$2 ")).replace(/[-–—\/]/g," ").replace(/[^a-z0-9μ'\s]/g," ").replace(/'/g,"").split(/\s+/).filter(Boolean)); }
 /* light stemming so "validate"/"validated", "match"/"matches" both count as the key word */
 function stem(w){ return w.length > 4 ? w.replace(/(ing|ed|es|s|e)$/,"") : w; }
 function kwCheck(keys, said){
@@ -1366,7 +1404,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.2", APP_DATE = "2026-12-02";
+const APP_VERSION = "v5.3", APP_DATE = "2026-12-04";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2063,7 +2101,7 @@ HEARD: <what WJ actually said in his last turn. If his recording has no clear sp
 FIX: <the HEARD sentence> => <a corrected, more natural version> [tag]
 REPLY: <what you say next, in character>
 HINT: <one natural sentence WJ could say next>
-FIX is only for real grammar or word-choice problems in what WJ said, never for recognition errors, punctuation or capitalization. End a FIX line with the main mistake type in brackets, one of: [art] articles, [num] plural/uncountable, [tense], [agree] subject-verb agreement, [prep] prepositions, [qword] question word order, [conj] conjunctions, [comp] comparatives, [pass] passive voice, [cn] Chinglish/literal translation, [word] word choice, [other]. Write "FIX: none" when there is no real problem. For your first turn write "HEARD: none" and "FIX: none".`;
+FIX is only for real grammar or word-choice problems in what WJ said, never for recognition errors, punctuation or capitalization, and never for abbreviations, symbols or units that mean the same thing (Si = silicon, I-V = IV, Vth = threshold voltage, nm = nanometers, GAA = gate-all-around) or British vs American spelling. End a FIX line with the main mistake type in brackets, one of: [art] articles, [num] plural/uncountable, [tense], [agree] subject-verb agreement, [prep] prepositions, [qword] question word order, [conj] conjunctions, [comp] comparatives, [pass] passive voice, [cn] Chinglish/literal translation, [word] word choice, [other]. Write "FIX: none" when there is no real problem. For your first turn write "HEARD: none" and "FIX: none".`;
 }
 function parseAI(text){
   const o = {heard:"", fix:null, reply:"", hint:""}; let cur = null;
@@ -2149,7 +2187,7 @@ async function aiEnd(){
   if (AI.view.filter(v => v.who === "me").length === 0){ AI.started = false; renderAI(); return; }
   micStop(true); stopSpeech(); AI.ending = true; renderAI();
   try {
-    const out = await callClaude(aiSystem(), AI.msgs.concat({role:"user", content:"(The conversation is over. Step out of the role. Do not use the FIX/REPLY/HINT format now.)\n" + FB_CMD + "\nCORRECTION lines are only for real grammar or word-choice mistakes in MY sentences. My sentences came from speech recognition, so ignore anything that looks like a recognition error (garbled or misheard words, wrong technical terms that I clearly did not mean); never correct those."}), 6000);
+    const out = await callClaude(aiSystem(), AI.msgs.concat({role:"user", content:"(The conversation is over. Step out of the role. Do not use the FIX/REPLY/HINT format now.)\n" + FB_CMD + "\nCORRECTION lines are only for real grammar or word-choice mistakes in MY sentences. My sentences came from speech recognition, so ignore anything that looks like a recognition error (garbled or misheard words, wrong technical terms that I clearly did not mean); never correct those. Abbreviations, symbols or units that mean the same thing (Si = silicon, I-V = IV, Vth = threshold voltage, nm = nanometers) and British vs American spelling are not mistakes either."}), 6000);
     const p = parseFeedback(out.text);
     /* add the live corrections from the conversation that the summary didn't already include */
     const seen = new Set(p.items.map(i => i.en.toLowerCase()));
@@ -2817,7 +2855,7 @@ NOTE: <one short point in Traditional Chinese about structure, tone or clarity>
 FIX: <WJ's original phrase> => <corrected phrase> [tag]
 BETTER:
 <an improved version of the whole text that keeps WJ's content, facts and format>
-Give 1 to 3 NOTE lines and 0 to 8 FIX lines (only real grammar or word-choice problems, copy the original phrase exactly). End each FIX line with the mistake type in brackets: [art], [num], [tense], [agree], [prep], [qword], [conj], [comp], [pass], [cn] (Chinglish), [word] or [other].`,
+Give 1 to 3 NOTE lines and 0 to 8 FIX lines (only real grammar or word-choice problems, copy the original phrase exactly; abbreviations, symbols and units that mean the same thing, such as Si/silicon, I-V/IV or nm/nanometers, and British vs American spelling are not mistakes). End each FIX line with the mistake type in brackets: [art], [num], [tense], [agree], [prep], [qword], [conj], [comp], [pass], [cn] (Chinglish), [word] or [other].`,
       [{role:"user", content:`Task: ${t.title} (${t.type})\nWhat to cover: ${t.guide}\n${t.given ? "Context:\n" + t.given + "\n" : ""}\nMy text:\n${text}`}], 8000);
     const lines = out.text.split(/\r?\n/); const bi = lines.findIndex(l => /^\s*\**BETTER\s*[:：]/i.test(l));
     const head = bi >= 0 ? lines.slice(0, bi) : lines;
