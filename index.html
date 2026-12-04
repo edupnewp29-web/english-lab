@@ -549,6 +549,137 @@ const WTASKS = [
 ];
 const WCHECK = {Email:["開頭一句就說明目的","有具體的請求、時程或下一步","語氣禮貌，有結尾問候","一段一個重點，句子不要太長"], Report:["第一句就是結論","有具體數字","說明對團隊或客戶的影響","有下一步"], Profile:["用第一人稱","有年資和專長","至少一個具體成果","結尾邀請對方聯繫"], Opinion:["第一句表明立場","每個理由都有例子","有轉折（However）","結論呼應開頭"]};
 
+/* More listening passages (2026-12), appended after l1–l5 so their scores keep their ids. Each question: [q, options, right index, 中文解析]. */
+const LISTEN_MORE = [
+ {id:"l6", title:"晶圓廠進度延遲", tag:"職場對話", sp:{A:"Kevin",B:"WJ"}, lines:[
+  ["A","Hi WJ, it's Kevin from the fab. I'm afraid I have some bad news about lot seventeen."],["B","Oh no. What happened?"],
+  ["A","One of the implanters went down yesterday, so the lot is stuck at the implant step."],["B","How long do you think the delay will be?"],
+  ["A","At least three days. The vendor engineer is flying in tomorrow."],["B","That will affect our customer review next week. Can we move another lot ahead?"],
+  ["A","We can try lot nineteen, but it has a different gate oxide thickness."],["B","That's fine for the leakage study. Please go ahead, and send me an update by Friday."]],
+  q:[["Why is lot seventeen delayed?",["The customer changed the spec","An implanter broke down","The mask was wrong","There was a power outage"],1,"Kevin 說有一台植入機（implanter）壞了，lot 卡在植入站。"],
+     ["How long is the delay expected to be?",["One day","Two weeks","At least three days","Until next month"],2,"Kevin 說 at least three days。"],
+     ["What does WJ decide?",["Cancel the customer review","Wait for lot seventeen","Use lot nineteen for the leakage study","Ask the vendor for a refund"],2,"WJ 說 lot 19 的閘氧厚度不同，但用在漏電研究沒問題，請他先跑。"]]},
+ {id:"l7", title:"模擬結果討論", tag:"技術討論", sp:{A:"Amy",B:"WJ"}, lines:[
+  ["A","WJ, I finished the new simulation, but the drive current is about fifteen percent too high."],["B","Did you include the contact resistance this time?"],
+  ["A","No, I used the default setting, which leaves it out."],["B","That's probably most of the gap. At this node, the contacts are a big part of the total resistance."],
+  ["A","Should I also check the mobility model?"],["B","Yes, but change one thing at a time. Add the contact resistance first, then compare again."],
+  ["A","Okay. I'll rerun it this afternoon and send you the I-V curves."]],
+  q:[["What is wrong with the simulation result?",["The leakage is too low","The drive current is about fifteen percent too high","It did not converge","The mesh is too fine"],1,"Amy 說 drive current 高了約 15%。"],
+     ["What does WJ think is the main cause?",["The missing contact resistance","A wrong doping profile","A bad mesh","The temperature setting"],0,"WJ 認為差距主要來自沒有包含接觸電阻。"],
+     ["What advice does WJ give?",["Change all the models together","Ask the customer for more data","Change one thing at a time","Stop using simulation"],2,"WJ 說 change one thing at a time，先加接觸電阻再比較。"]]},
+ {id:"l8", title:"客戶反映良率問題", tag:"職場對話", sp:{A:"Mr. Tanaka",B:"WJ"}, lines:[
+  ["A","WJ, our yield on the last two lots dropped from ninety-two to eighty-five percent."],["B","I'm sorry to hear that. Do you see the failures in a specific area of the wafer?"],
+  ["A","Mostly near the edge. The center looks normal."],["B","That suggests a process uniformity issue rather than a design problem."],
+  ["A","So what's your plan?"],["B","We'll check the edge thickness data today, and I'll share a first analysis with you on Wednesday."],
+  ["A","Please do. We need a clear answer before our board meeting next Monday."]],
+  q:[["How much did the yield drop?",["From ninety-five to ninety percent","From ninety-two to eighty-five percent","From eighty-five to seventy percent","It did not change"],1,"客戶說良率從 92% 降到 85%。"],
+     ["Where are most of the failures?",["In the center of the wafer","Near the wafer edge","Everywhere","Only on one lot"],1,"客戶說 mostly near the edge。"],
+     ["When will WJ share the first analysis?",["Today","Next Monday","On Wednesday","On Friday"],2,"WJ 說週三會分享初步分析。"]]},
+ {id:"l9", title:"研討會開場致詞", tag:"簡報", sp:{A:"主持人"}, lines:[
+  ["A","Good morning, everyone, and welcome to the third session on device modeling."],
+  ["A","We have four speakers this morning, and each talk is twenty minutes, including five minutes for questions."],
+  ["A","Please keep your questions short, so that everyone gets a chance to ask."],
+  ["A","Coffee will be served in the lobby at ten thirty, right after the second talk."],
+  ["A","Our first speaker is Dr. Chen, who will talk about self-heating in nanosheet transistors."]],
+  q:[["How long is each talk, including questions?",["Ten minutes","Fifteen minutes","Twenty minutes","Thirty minutes"],2,"每場 20 分鐘，含 5 分鐘問答。"],
+     ["When is the coffee break?",["Before the first talk","At ten thirty, after the second talk","At noon","After the last talk"],1,"十點半，第二場演講之後。"],
+     ["What is the first talk about?",["Interconnect delay","Self-heating in nanosheet transistors","Machine learning","Process variation"],1,"第一位講者講 nanosheet 電晶體的自熱效應。"]]},
+ {id:"l10", title:"主管交代任務", tag:"職場對話", sp:{A:"Director",B:"WJ"}, lines:[
+  ["A","WJ, I need your team to prepare a benchmark of the two new simulation tools."],["B","Sure. What's the deadline?"],
+  ["A","The end of this month. Management wants to decide before the budget review."],["B","Which criteria matter most?"],
+  ["A","Accuracy first, then speed, and then the license cost."],["B","Understood. I'll assign two engineers and give you a progress update every Friday."],
+  ["A","Great. And please include one real customer case, not just test structures."]],
+  q:[["What does the director ask WJ's team to do?",["Hire new engineers","Compare two new simulation tools","Cut the license budget","Visit a customer"],1,"主管要求比較兩套新的模擬工具（benchmark）。"],
+     ["Which criterion is the most important?",["License cost","Speed","Accuracy","User interface"],2,"Accuracy first。"],
+     ["What extra request does the director make?",["Include a real customer case","Finish by next week","Use only test structures","Write the report in Chinese"],0,"主管要求加入一個真實的客戶案例。"]]},
+ {id:"l11", title:"英文面試", tag:"面試", sp:{A:"Interviewer",B:"WJ"}, lines:[
+  ["A","Thanks for coming in, WJ. Could you tell me about a project you're proud of?"],
+  ["B","Sure. Two years ago, my team built a calibration flow that cut our model turnaround time from six weeks to two."],
+  ["A","That's impressive. What was the biggest challenge?"],["B","Getting enough good silicon data. We had to work closely with the fab to plan the test structures."],
+  ["A","How do you handle disagreements within your team?"],["B","I ask each person to show the data behind their view, and then we agree on a quick experiment to decide."]],
+  q:[["What did WJ's calibration flow achieve?",["It doubled the accuracy","It cut turnaround time from six weeks to two","It saved half the budget","It replaced all measurements"],1,"把模型週期從 6 週縮短到 2 週。"],
+     ["What was the biggest challenge?",["Hiring engineers","Getting enough good silicon data","Buying licenses","Writing the report"],1,"最大的挑戰是取得足夠好的矽數據。"],
+     ["How does WJ handle disagreements?",["He makes the final decision himself","He avoids the topic","He asks for data and agrees on a quick experiment","He asks his manager to decide"],2,"請大家拿出數據，再用快速實驗決定。"]]},
+ {id:"l12", title:"視訊會議出狀況", tag:"職場對話", sp:{A:"Sarah",B:"WJ"}, lines:[
+  ["A","WJ, can you hear me? Your voice keeps breaking up."],["B","Sorry about that. Is it better now? I switched to my headset."],
+  ["A","Yes, much better. But we can't see your slides yet."],["B","Let me share my screen again. Can you see the title page now?"],
+  ["A","Yes, we can see it. Go ahead."],["B","Great. Since we lost five minutes, I'll skip the background and go straight to the results."]],
+  q:[["What was the first problem?",["WJ was late","WJ's voice kept breaking up","The meeting was canceled","Sarah could not join"],1,"一開始是 WJ 的聲音斷斷續續。"],
+     ["How did WJ fix the audio?",["He restarted his computer","He switched to his headset","He called by phone","He turned off the video"],1,"他改用耳機（headset）。"],
+     ["Why will WJ skip the background?",["Nobody is interested","They lost five minutes","The slides are missing","The customer asked him to"],1,"因為耽誤了五分鐘，他要直接講結果。"]]},
+ {id:"l13", title:"搭計程車去飯店", tag:"出差", sp:{A:"Driver",B:"WJ"}, lines:[
+  ["A","Good evening. Where to?"],["B","The Marriott hotel near the convention center, please."],
+  ["A","Sure. Traffic is heavy right now, so it'll take about forty minutes."],["B","That's okay. Can I pay by credit card?"],
+  ["A","Yes, we take all major cards. Is this your first time in Munich?"],["B","No, it's my third time. I come here every year for a conference."]],
+  q:[["Where does WJ want to go?",["The airport","A hotel near the convention center","The train station","A restaurant"],1,"去會展中心附近的 Marriott 飯店。"],
+     ["How long will the ride take?",["Ten minutes","Twenty minutes","About forty minutes","More than an hour"],2,"塞車，大約 40 分鐘。"],
+     ["Why does WJ come to Munich?",["For a vacation","To visit family","For a conference every year","For a job interview"],2,"他每年來參加研討會。"]]},
+ {id:"l14", title:"餐廳點餐", tag:"出差", sp:{A:"Waiter",B:"WJ"}, lines:[
+  ["A","Are you ready to order, or do you need a few more minutes?"],["B","I'm ready. I'll have the grilled salmon, please."],
+  ["A","Good choice. Would you like soup or salad with that?"],["B","Salad, please, with the dressing on the side."],
+  ["A","And anything to drink?"],["B","Just sparkling water, thanks. By the way, does the salmon contain any nuts? I'm allergic."],
+  ["A","No nuts at all, but I'll let the chef know just to be safe."]],
+  q:[["What does WJ order?",["Steak","Grilled salmon","Pasta","Chicken soup"],1,"他點了烤鮭魚。"],
+     ["How does he want the dressing?",["On the side","With extra cheese","No dressing","Mixed in"],0,"dressing on the side，醬汁另外放。"],
+     ["What is WJ worried about?",["The price","A nut allergy","The waiting time","The noise"],1,"他對堅果過敏。"]]},
+ {id:"l15", title:"財經新聞：央行升息", tag:"財經", sp:{A:"Reporter"}, lines:[
+  ["A","The central bank raised its key interest rate by a quarter of a percentage point today, the third increase this year."],
+  ["A","Officials said inflation is still too high, especially in housing and services."],
+  ["A","Stock markets fell slightly after the announcement, while the local currency strengthened."],
+  ["A","Economists expect one more increase early next year, unless the economy slows sharply."],
+  ["A","Banks are expected to raise their mortgage rates within the next two weeks."]],
+  q:[["How many times has the bank raised rates this year?",["Once","Twice","Three times","Four times"],2,"今天是今年第三次升息。"],
+     ["How did the markets react?",["Stocks rose sharply","Stocks fell slightly and the currency strengthened","The currency weakened","Nothing changed"],1,"股市小跌，本國貨幣走強。"],
+     ["What will banks probably do soon?",["Lower savings rates","Raise mortgage rates","Close branches","Stop lending"],1,"銀行預計兩週內調高房貸利率。"]]},
+ {id:"l16", title:"法說會片段", tag:"財經", sp:{A:"CFO",B:"Analyst"}, lines:[
+  ["A","Revenue for the quarter grew twenty-two percent year over year, driven mainly by demand for AI chips."],
+  ["A","Gross margin came in at fifty-eight percent, two points above our guidance, thanks to higher utilization."],
+  ["B","Thank you. Could you comment on capital spending for next year?"],
+  ["A","We expect it to stay at a similar level, with most of it going to advanced nodes and packaging."],
+  ["B","And do you see any slowdown in AI demand?"],["A","Not yet. Our customers' orders are still strong through the first half of next year."]],
+  q:[["What drove revenue growth?",["Smartphone sales","Demand for AI chips","Lower prices","A new factory"],1,"主要由 AI 晶片需求帶動。"],
+     ["How did gross margin compare with guidance?",["Two points below","The same","Two points above","Ten points above"],2,"毛利率比財測高兩個百分點。"],
+     ["What does the CFO say about AI demand?",["It is slowing down","It is still strong through the first half of next year","It will stop next year","He does not know"],1,"客戶訂單到明年上半年仍強勁。"]]},
+ {id:"l17", title:"物理小講堂：閾值電壓", tag:"TCAD 物理", sp:{A:"Professor"}, lines:[
+  ["A","Today we'll look at what controls the threshold voltage of a MOSFET."],
+  ["A","First, the work function of the gate metal sets the starting point of the band alignment."],
+  ["A","Second, the channel doping matters: more doping means a higher threshold voltage for an n-type device."],
+  ["A","Third, charges in the oxide or at the interface shift the threshold up or down."],
+  ["A","And in short-channel devices, the drain voltage itself can lower the barrier, which we call DIBL."],
+  ["A","In TCAD, we usually calibrate the work function and the doping first, and then fine-tune the interface charge."]],
+  q:[["What sets the starting point of the band alignment?",["The drain voltage","The gate metal work function","The temperature","The wafer size"],1,"閘極金屬的功函數決定能帶對齊的起點。"],
+     ["What happens when channel doping increases in an n-type device?",["The threshold voltage goes up","The threshold voltage goes down","Nothing changes","The device stops working"],0,"摻雜越多，n 型元件的閾值電壓越高。"],
+     ["What is usually calibrated first in TCAD?",["The interface charge","The drain voltage","The work function and the doping","The mesh"],2,"通常先校正功函數和摻雜，再微調介面電荷。"]]},
+ {id:"l18", title:"實驗室安全宣導", tag:"職場", sp:{A:"Safety officer"}, lines:[
+  ["A","Attention, please. This is a reminder about safety in the cleanroom."],
+  ["A","Starting next Monday, everyone must complete the online safety training before entering."],
+  ["A","Please wear your gloves and face mask at all times, even for short visits."],
+  ["A","If you hear the alarm, leave the area immediately by the nearest exit and gather in the north parking lot."],
+  ["A","Questions can be sent to the safety office at extension four five two one."]],
+  q:[["What must everyone do before entering from next Monday?",["Pay a fee","Complete online safety training","Get a new badge","Take a medical test"],1,"下週一起進入前要完成線上安全訓練。"],
+     ["Where should people gather after an alarm?",["In the lobby","In the north parking lot","In the cafeteria","At the main gate"],1,"到北側停車場集合。"],
+     ["How can people ask questions?",["By email to HR","At extension four five two one","At the front desk","They cannot ask"],1,"打分機 4521 給安全室。"]]},
+ {id:"l19", title:"同事閒聊週末", tag:"閒聊", sp:{A:"Mike",B:"WJ"}, lines:[
+  ["A","Hey WJ, how was your weekend?"],["B","Pretty good. I played in a table tennis tournament on Saturday."],
+  ["A","Nice! How did you do?"],["B","I made it to the semifinals, but I lost to a much younger player."],
+  ["A","That's still great. I just stayed home and watched a few movies."],["B","Sometimes that's the best way to relax. Did you see anything good?"],
+  ["A","Yes, a documentary about the history of chips. You'd like it. I'll send you the link."]],
+  q:[["What did WJ do on Saturday?",["Went hiking","Played in a table tennis tournament","Watched movies","Worked overtime"],1,"他週六參加桌球比賽。"],
+     ["How far did WJ get?",["He won the tournament","The semifinals","The first round","The final"],1,"他打進四強（semifinals）。"],
+     ["What will Mike send WJ?",["A photo","A link to a documentary","A book","A movie ticket"],1,"Mike 會傳一部關於晶片歷史的紀錄片連結。"]]},
+ {id:"l20", title:"EDA 工具展示", tag:"職場對話", sp:{A:"Vendor",B:"WJ"}, lines:[
+  ["A","Thanks for your time, WJ. The main new feature in this release is GPU acceleration."],["B","How much faster is it for a typical 3D device?"],
+  ["A","On our benchmark, about eight times faster than the CPU version."],["B","That sounds good, but does it give the same accuracy?"],
+  ["A","Yes, the results match within half a percent. We can also run your own structure during the trial."],
+  ["B","Let's do that. Can we get a thirty-day trial license?"],["A","Of course. I'll send it to you by tomorrow."]],
+  q:[["What is the main new feature?",["A new user interface","GPU acceleration","Cloud storage","Automatic reports"],1,"主要新功能是 GPU 加速。"],
+     ["How much faster is it on the benchmark?",["Two times","Four times","About eight times","Twenty times"],2,"大約快 8 倍。"],
+     ["What does WJ ask for?",["A discount","A thirty-day trial license","A training course","A meeting with the CEO"],1,"他要求 30 天的試用授權。"]]}
+];
+/* spread the right answers over A–D (fixed rotation, the same on every device) */
+LISTEN_MORE.forEach((x, xi) => x.q.forEach((q, qi) => { const k = (xi * 3 + qi * 2 + 1) % 4, o = q[1], right = o[q[2]], rot = o.slice(k).concat(o.slice(0, k)); q[1] = rot; q[2] = rot.indexOf(right); }));
+LISTEN.push(...LISTEN_MORE);
+
 /* ================= ITEMS ================= */
 /* More built-in sentences (2026-12). They are APPENDED to each category so existing ids (t1…t15 etc.) keep their review progress.
    New categories ph (physics) and fi (finance) start at ph1 / fi1. Never reorder: ids are category + position. */
@@ -756,7 +887,7 @@ VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],z
 function defaults(){ return {
   state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5,auto:true},newToday:{d:"",phrase:0,vocab:0},
     lv:{listen:{lv:2,since:0},speak:{lv:2,since:0},read:{lv:2,since:0},write:{lv:2,since:0},vocab:{lv:2,since:0},gram:{lv:2,since:0}}, gsrs:{}, mcat:{}},
-  custom:{items:[], articles:[], del:{}, lessons:[], scripts:[]},
+  custom:{items:[], articles:[], del:{}, lessons:[], scripts:[], listens:[]},
   log:{lessons:[], speak:[], done:{}, write:[], time:{}, tdev:{}, score:[], mis:[]}
 };}
 let S = defaults();
@@ -778,7 +909,7 @@ function merge(j){
   }
   if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : [],
     del: j.custom.del && typeof j.custom.del === "object" ? clone(j.custom.del) : {}, lessons: Array.isArray(j.custom.lessons) ? clone(j.custom.lessons) : [],
-    scripts: Array.isArray(j.custom.scripts) ? clone(j.custom.scripts) : []};
+    scripts: Array.isArray(j.custom.scripts) ? clone(j.custom.scripts) : [], listens: Array.isArray(j.custom.listens) ? clone(j.custom.listens) : []};
   if (j.log && typeof j.log === "object"){
     S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : [],
       done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : [],
@@ -940,7 +1071,8 @@ function mergePart(p, a, b){
     const arts = new Map(); [...(b.articles || []), ...(a.articles || [])].forEach(x => { if (x && !del[x.id]) arts.set(x.id, x); });
     const les = new Map(); [...(b.lessons || []), ...(a.lessons || [])].forEach(x => { if (x && x.id) les.set(x.id, x); });
     const scr = new Map(); [...(b.scripts || []), ...(a.scripts || [])].forEach(x => { if (x && x.id) scr.set(x.id, x); });
-    return {items, articles: [...arts.values()].slice(-20), del, scripts: [...scr.values()].slice(-10), lessons: [...les.values()].sort((x, y) => String(x.date || "").localeCompare(String(y.date || ""))).slice(-30)};
+    const lis = new Map(); [...(b.listens || []), ...(a.listens || [])].forEach(x => { if (x && x.id) lis.set(x.id, x); });
+    return {items, articles: [...arts.values()].slice(-20), del, scripts: [...scr.values()].slice(-10), listens: [...lis.values()].slice(-20), lessons: [...les.values()].sort((x, y) => String(x.date || "").localeCompare(String(y.date || ""))).slice(-30)};
   }
   if (p === "write") return {w: unionRecs(a.w, b.w, 300)};
   /* log */
@@ -956,7 +1088,7 @@ function partGet(p){
 }
 function partApply(p, v){
   if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); S.state.lv = Object.assign(defaults().state.lv, S.state.lv || {}); }
-  else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || [], scripts: v.scripts || []};
+  else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || [], scripts: v.scripts || [], listens: v.listens || []};
   else if (p === "write") S.log.write = v.w || [];
   else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], mis: v.mis || [], done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
 }
@@ -1499,7 +1631,11 @@ const EQUIV = [
 const EQ_MAP = (() => { const m = []; EQUIV.forEach(([c, ...vs]) => [c, ...vs].forEach(v => { const seq = v.toLowerCase().replace(/[-\/]/g, " ").split(/\s+/); m.push([seq, c]);
     if (seq.length > 1 && /^[a-z]{4,}$/.test(c) && /^[a-z]+$/.test(seq[seq.length - 1])) m.push([seq.slice(0, -1).concat(seq[seq.length - 1] + "s"), c + "s"]); }));
   return m.sort((a, b) => b[0].length - a[0].length); })();
+/* prefixes written apart or together are the same word: "nano scale" = "nanoscale", "sub threshold" = "subthreshold" */
+const JOIN_PREFIX = new Set(["nano","micro","multi","non","sub","semi","ultra","inter","intra","poly","mono","giga","mega","mini","macro","opto","electro","thermo","hetero","homo","quasi","pseudo"]);
 function canon(t){
+  const j = []; for (let i = 0; i < t.length; i++){ if (JOIN_PREFIX.has(t[i]) && i + 1 < t.length && /^[a-z]/.test(t[i + 1])){ j.push(t[i] + t[i + 1]); i++; } else j.push(t[i]); }
+  t = j;
   const out = [];
   for (let i = 0; i < t.length;){
     let hit = null;
@@ -1603,7 +1739,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.4", APP_DATE = "2026-12-04";
+const APP_VERSION = "v5.5", APP_DATE = "2026-12-04";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2562,12 +2698,55 @@ function renderListen(){
     <div id="lsnBody" style="display:flex;flex-direction:column;gap:14px"></div>`;
   if (LN.mode === "dict"){ PR.mode = "dict"; ensurePractice(); renderPractice(); } else renderLQ();
 }
-function lqItem(){ return LISTEN.find(x => x.id === LN.id); }
+/* ids start with "l" so finishing one also ticks 今日 → 聽 */
+function lessonListens(){ return (S.custom.lessons || []).filter(l => l.listen && (l.listen.lines || []).length && (l.listen.q || []).length)
+  .map(l => ({id: "lles-" + l.id, title: l.title, tag: "今日課", sp: {A: "A", B: "B"}, lines: l.listen.lines, q: l.listen.q, date: l.date})); }
+function allListen(){ return (S.custom.listens || []).slice().reverse().concat(lessonListens().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))), LISTEN); }
+function lqItem(){ return allListen().find(x => x.id === LN.id); }
+const LQ_TOPICS = {work:"a realistic workplace conversation at a semiconductor company (meetings, schedules, customers, managers)", tech:"two engineers discussing TCAD simulation, device physics or process results",
+  fin:"a business or financial news report, or a conversation about markets and investing", travel:"a business trip situation: airport, hotel, taxi, restaurant, conference",
+  phys:"a short lecture or explanation of a semiconductor device physics concept", chat:"friendly small talk between colleagues"};
+const LQ_TOPIC_ZH = {work:"職場", tech:"技術討論", fin:"財經", travel:"出差", phys:"TCAD 物理", chat:"閒聊"};
+async function lqAiNew(){
+  if (LN.aiBusy) return;
+  const topic = LN.aiTopic || "work", lv = lvOf("listen");
+  LN.aiBusy = true; renderLQ();
+  try {
+    const out = await callClaude(`You write listening-comprehension exercises for WJ, a TCAD director at a semiconductor foundry in Taiwan (listening level ${LV_CEFR[lv - 1]}).
+Topic: ${LQ_TOPICS[topic]}.
+Write one NEW passage of ${[6,7,8,9,10][lv - 1]}-${[8,9,10,11,12][lv - 1]} lines: a dialogue between A and B, or an announcement / news report / lecture by A only. Use natural spoken English, specific details (times, numbers, names, places) and correct facts.
+Then write 3 questions that can only be answered by listening carefully to the details. Put the right answer in different positions.
+Reply in exactly this format and nothing else:
+TITLE: <short title in Traditional Chinese>
+SPEAKERS: A=<name or role>, B=<name or role, or none>
+A: <line>
+B: <line>
+Q: <question> | <option A> | <option B> | <option C> | <option D> | <right letter> | <explanation in Traditional Chinese>`, [{role:"user", content:"Write the passage."}], 3000);
+    const lines = [], q = []; let title = "", spA = "A", spB = "B";
+    out.text.split(/\r?\n/).forEach(raw => {
+      const l = raw.replace(/\*\*/g, "").trim(); let m;
+      if ((m = l.match(/^TITLE\s*[:：]\s*(.+)$/i))) title = m[1].trim();
+      else if ((m = l.match(/^SPEAKERS\s*[:：]\s*(.+)$/i))){ const a = m[1].match(/A\s*=\s*([^,，]+)/i), b = m[1].match(/B\s*=\s*([^,，]+)/i); if (a) spA = a[1].trim(); if (b) spB = b[1].trim(); }
+      else if ((m = l.match(/^([AB])\s*[:：]\s*(.+)$/))) lines.push([m[1], m[2].trim()]);
+      else if ((m = l.match(/^Q\s*[:：]\s*(.+)$/i))){ const x = m[1].split("|").map(y => y.trim()); const r = "ABCD".indexOf((x[5] || "").toUpperCase()[0]);
+        if (x.length >= 6 && r >= 0) q.push([x[0], x.slice(1, 5), r, x[6] || ""]); }
+    });
+    if (lines.length < 4 || q.length < 2) throw new Error("AI 回傳的格式不完整，請再試一次");
+    const it = {id: "lai" + Date.now().toString(36), title: title || "AI 聽力", tag: "AI · " + LQ_TOPIC_ZH[topic], sp: {A: spA, B: /^none$/i.test(spB) ? "B" : spB}, lines, q, date: today()};
+    S.custom.listens = (S.custom.listens || []).concat(it).slice(-20); persist("custom");
+    LN.aiBusy = false; LN.id = it.id; LN.ans = {}; LN.checked = false; LN.peek = false; LN.plays = 0; LN.cur = -1; renderLQ();
+    return;
+  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  LN.aiBusy = false; renderLQ();
+}
 function renderLQ(){
   const host = $("#lsnBody"); if (!host) return; const it = lqItem();
   if (!it){
     host.innerHTML = `<p class="small muted">先只用聽的回答問題，答完再看原文、把好句子收進句庫。</p>
-      <div class="card"><div class="list pick-list">${LISTEN.map(x => { const d = S.log.done[x.id]; return `<div class="item" data-lq="${x.id}"><span class="label">${esc(x.tag)}</span><div><div class="en">${esc(x.title)}</div><div class="small muted">${x.lines.length} 句 · ${x.q.length} 題</div></div>${d ? `<span class="done-mark">${Math.round(d.s*100)}%</span>` : `<span class="muted">›</span>`}</div>`; }).join("")}</div></div>`;
+      ${aiKey() ? `<div class="card"><div class="row" style="flex-wrap:nowrap"><select id="lqTopic" style="flex:1" aria-label="AI 聽力主題">${Object.entries(LQ_TOPIC_ZH).map(([k, v]) => `<option value="${k}"${(LN.aiTopic || "work") === k ? " selected" : ""}>${v}</option>`).join("")}</select>
+        <button class="btn primary" id="lqAiNew" ${LN.aiBusy ? "disabled" : ""}>${LN.aiBusy ? "AI 出題中…" : "✨ AI 出一段新的"}</button></div>
+        <span class="small muted">依你的聽力等級出一段新對話或廣播，附 3 題，存起來可以再聽。</span></div>` : ""}
+      <div class="card"><div class="list pick-list">${allListen().map(x => { const d = S.log.done[x.id]; return `<div class="item" data-lq="${x.id}"><span class="label">${esc(x.tag)}</span><div><div class="en">${esc(x.title)}</div><div class="small muted">${x.lines.length} 句 · ${x.q.length} 題</div></div>${d ? `<span class="done-mark">${Math.round(d.s*100)}%</span>` : `<span class="muted">›</span>`}</div>`; }).join("")}</div></div>`;
     return;
   }
   const showT = LN.checked || LN.peek; const allAns = it.q.every((q,k) => LN.ans[k] !== undefined);
@@ -3243,6 +3422,7 @@ document.addEventListener("change", e => {
   if (id === "aiModelSel"){ if (aiProv() === "gemini") c.gmodel = e.target.value; else c.model = e.target.value; aiSaveConf(c); toast("已改用 " + e.target.value); }
   if (id === "aiProvSel"){ c.provider = e.target.value; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; renderSettings(); toast("已改用 " + aiProvName()); }
   if (id === "lqSlow"){ LN.slow = e.target.checked; }
+  if (id === "lqTopic"){ LN.aiTopic = e.target.value; }
   if (id === "rdLevel"){ RD.level = e.target.value; RD.levelSet = true; }
   if (id === "rpHide"){ RP.hideP = e.target.checked; RP.showP = false; renderRP(); }
 });
@@ -3444,6 +3624,7 @@ document.addEventListener("click", e => {
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "verCheck": checkUpdate(true); break;
+    case "lqAiNew": lqAiNew(); break;
     case "prAiNew": prAiNew(); break;
     case "drShow": AI.drill.show = true; renderAI(); break;
     case "drRetry": AI.drill.res = null; AI.drill.ans = ""; renderAI(); break;
