@@ -1739,7 +1739,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.5", APP_DATE = "2026-12-04";
+const APP_VERSION = "v5.6", APP_DATE = "2026-12-09";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1756,6 +1756,16 @@ function showUpdate(v){
   b.textContent = `有新版本 ${v}，點這裡更新`; b.onclick = () => location.reload(); document.body.appendChild(b);
 }
 document.getElementById("appVer").textContent = APP_VERSION;
+/* 2026-12-04：用本機檔案（file://）打開時，資料存在另一個地方、不會雲端同步，時間管理也讀不到學習時間，麥克風也不能用 → 上方提醒改開網路版 */
+if (location.protocol === "file:") {
+  const w = document.createElement("div"); w.id = "fileWarn";
+  w.style.cssText = "position:fixed;left:0;right:0;margin:0 auto;width:fit-content;top:calc(env(safe-area-inset-top) + 8px);z-index:61;max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;background:#b45309;color:#fff;font-size:.92rem;box-shadow:0 4px 16px rgba(0,0,0,.35)";
+  w.innerHTML = '<span>⚠ 這是本機檔案版：學習時間不會同步，時間管理記不到，麥克風也不能用。</span>'
+    + '<a href="https://edupnewp29-web.github.io/english-lab/" style="color:#fff;font-weight:700;white-space:nowrap">改開網路版 →</a>'
+    + '<button type="button" aria-label="關閉" style="background:none;border:0;color:#fff;font-size:1.2rem;cursor:pointer;line-height:1">×</button>';
+  w.querySelector("button").onclick = () => w.remove();
+  document.body.appendChild(w);
+}
 setTimeout(() => checkUpdate(false), 3000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(false); });
 
@@ -2460,10 +2470,11 @@ How to talk:
 
 WJ speaks his turns. Each one arrives either as an audio recording or as text from the browser's speech recognition, which often mishears a Taiwanese accent and technical terms (it may turn "No, it's a secret" into "Now its secrets", or "part of" into "the parts of"). Words he may use: TCAD, implant dose, doping profile, mesh, calibration, SIMS, threshold voltage, leakage, foundry, tape-out, PDK, process window, wafer, device simulation.
 
-Answer in exactly this format, four lines, nothing else:
-HEARD: <what WJ actually said in his last turn. If his recording has no clear speech from him (silence, background noise, or only the app's own voice), write exactly "HEARD: (none)" and nothing else at all. From audio: transcribe it faithfully, keeping his own grammar and word choices (do not fix them here), and spell technical terms correctly. From recognized text: when it is garbled, reconstruct the words he most likely said, still keeping his grammar.>
-FIX: <the HEARD sentence> => <a corrected, more natural version> [tag]
+If WJ's last recording has no clear speech from him (silence, background noise, or only the app's own voice), answer with exactly one line, "HEARD: (none)", and nothing else.
+Otherwise answer in exactly this format: four lines, in this order, nothing else:
 REPLY: <what you say next, in character>
+HEARD: <what WJ actually said in his last turn. From audio: transcribe it faithfully, keeping his own grammar and word choices (do not fix them here), and spell technical terms correctly. From recognized text: when it is garbled, reconstruct the words he most likely said, still keeping his grammar.>
+FIX: <the HEARD sentence> => <a corrected, more natural version> [tag]
 HINT: <one natural sentence WJ could say next>
 FIX is only for real grammar or word-choice problems in what WJ said, never for recognition errors, punctuation or capitalization, and never for abbreviations, symbols or units that mean the same thing (Si = silicon, I-V = IV, Vth = threshold voltage, nm = nanometers, GAA = gate-all-around) or British vs American spelling. End a FIX line with the main mistake type in brackets, one of: [art] articles, [num] plural/uncountable, [tense], [agree] subject-verb agreement, [prep] prepositions, [qword] question word order, [conj] conjunctions, [comp] comparatives, [pass] passive voice, [cn] Chinglish/literal translation, [word] word choice, [other]. Write "FIX: none" when there is no real problem. For your first turn write "HEARD: none" and "FIX: none".`;
 }
@@ -2482,12 +2493,12 @@ function parseAI(text){
   return o;
 }
 async function aiTurn(){
-  AI.busy = true; AI.err = ""; renderAI();
+  AI.busy = true; AI.err = ""; AI.preview = ""; renderAI();
   try {
     /* as soon as the REPLY line is finished (HINT has started), start making the voice in parallel */
     let pre = false;
-    const out = await callClaude(aiSystem(), AI.msgs, 4000, {onText: t => { if (pre) return; const m = t.match(/REPLY\s*[:：]\s*([\s\S]*?)\n\s*\**HINT/i);
-      if (m && m[1].trim()){ pre = true; const v = gVoice(); if (v && Date.now() >= ttsOffUntil) geminiTTS(m[1].replace(/\*\*/g, "").replace(/\s+/g, " ").trim(), v).catch(() => {}); } }});
+    const out = await callClaude(aiSystem(), AI.msgs, 4000, {onText: t => { if (pre) return; const m = t.match(/REPLY\s*[:：]\s*([\s\S]*?)\n\s*\**(?:HEARD|FIX|HINT)/i);
+      if (m && m[1].trim()){ pre = true; AI.preview = m[1].replace(/\*\*/g, "").replace(/\s+/g, " ").trim(); renderAI(); const v = gVoice(); if (v && Date.now() >= ttsOffUntil) geminiTTS(m[1].replace(/\*\*/g, "").replace(/\s+/g, " ").trim(), v).catch(() => {}); } }});
     AI.msgs.push({role:"assistant", content: out.content.length ? out.content : out.text});
     const p = parseAI(out.text);
     const prev = AI.view[AI.view.length - 1];
@@ -2665,7 +2676,8 @@ function renderAI(){
             <div class="tools"><button class="btn small soft" data-gsay="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
             ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
         : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><span class="label">更自然的說法</span><br>${fixDiff(v.fix.w, v.fix.r)} <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
-        ${AI.busy ? `<div class="typing">${aiProvName()} 正在${AI.view.length && AI.view[AI.view.length - 1].pending ? "聽你說的話並" : ""}回應…</div>` : ""}</div>
+        ${AI.busy ? (AI.preview ? `<div class="bub ai"><div class="${AI.hide ? "blur" : ""}">${esc(AI.preview)}</div><div class="small muted">語音準備中…</div></div>`
+          : `<div class="typing">${aiProvName()} 正在${AI.view.length && AI.view[AI.view.length - 1].pending ? "聽你說的話並" : ""}回應…</div>`) : ""}</div>
       ${AI.err ? `<div class="warnbox">${esc(AI.err)}</div>` : ""}
       ${AI.started ? answerBox("ai", "按麥克風說話，說完會自動送出；也可以打字") : ""}
     </div>`;
