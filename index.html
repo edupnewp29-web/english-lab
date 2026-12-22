@@ -1680,7 +1680,7 @@ function show(){
   if (v !== "settings"){ qrOpen = false; syncQr = false; }   /* never leave a QR with secrets on screen */
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.dataset.view === v));
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === v));
-  stopSpeech(); micStop(true); closeSheet();
+  stopSpeech(); micStop(true); closeSheet(); if (v !== "talk") liveLeave();
   if (v === "home") renderHome();
   if (v === "listen") renderListen();
   if (v === "talk") renderTalk();
@@ -1739,7 +1739,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.6", APP_DATE = "2026-12-09";
+const APP_VERSION = "v5.7", APP_DATE = "2026-12-23";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -1838,7 +1838,7 @@ function importKeyFromHash(h){
 }
 function usageLine(){
   const u = gUsage(), L = u.last;
-  return `<div class="fb" style="flex-direction:column;gap:4px"><span class="small"><b>今天在這台的用量</b>：對話 ${u.chat || 0} 次、語音 ${u.tts || 0}／約 10 次${u.err ? `、被拒 ${u.err} 次` : ""}</span>
+  return `<div class="fb" style="flex-direction:column;gap:4px"><span class="small"><b>今天在這台的用量</b>：對話 ${u.chat || 0} 次、即時對話 ${u.live || 0} 通、語音 ${u.tts || 0}／約 10 次${u.err ? `、被拒 ${u.err} 次` : ""}</span>
     <span class="small muted">免費上限（依 AI Studio）：Gemini 語音每天約 10 句、每分鐘 3 句；Flash-Lite 對話每天約 500 次。語音用完會自動改用手機聲音。</span>
     ${L ? `<span class="small muted">最近一次被擋：${new Date(L.t).toLocaleDateString() === new Date().toLocaleDateString() ? "今天" : new Date(L.t).toLocaleDateString()} ${hhmm(L.t)}，${esc(L.what)}・${esc(L.kind)}</span>` : ""}
     ${Date.now() < gChatOff() ? `<span class="small muted">Gemini 對話／辨識額度暫時用完：口說先用瀏覽器辨識，${whenAt(gChatOff())} 恢復</span>` : ""}
@@ -2535,10 +2535,13 @@ async function aiTurn(){
 function aiStart(){
   if (auto() && !AI.levelSet) AI.level = cefr("speak");
   if (!aiKey()){ toast("請先輸入 API key"); return; }
-  Object.assign(AI, {msgs:[{role:"user", content:"(We are starting now. Open the conversation in character with your first line.)"}], view:[], started:true, parsed:null, err:"", draft:"", t0: Date.now(), dur: aiDur(), closing:false, timeUpSent:false});
+  Object.assign(AI, {msgs:[{role:"user", content:"(We are starting now. Open the conversation in character with your first line.)"}], view:[], started:true, live:false, parsed:null, err:"", draft:"", t0: Date.now(), dur: aiDur(), closing:false, timeUpSent:false});
+  aiClock(); aiTurn();
+}
+function aiClock(){
   clearInterval(AI.tick); AI.tick = setInterval(() => { const el = document.getElementById("aiTimer"); if (!AI.started){ clearInterval(AI.tick); return; } if (el) el.textContent = aiTimeText();
-    if (AI.dur && el) el.style.color = aiElapsedMin() >= AI.dur ? "var(--bad)" : aiElapsedMin() >= AI.dur - 2 ? "var(--warn)" : ""; }, 1000);
-  aiTurn();
+    if (AI.dur && el) el.style.color = aiElapsedMin() >= AI.dur ? "var(--bad)" : aiElapsedMin() >= AI.dur - 2 ? "var(--warn)" : "";
+    liveTick(); }, 1000);
 }
 /* spoken turn as a recording: Gemini transcribes it (HEARD line) and answers in the same call */
 function blobB64(blob){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(blob); }); }
@@ -2559,6 +2562,8 @@ async function aiSendAudio(blob, ms){
 function aiSend(text){ if (!AI.started || AI.busy) return; AI.draft = ""; AI.view.push({who:"me", text, fix:null}); AI.msgs.push({role:"user", content:text}); aiTurn(); }
 async function aiEnd(){
   clearInterval(AI.tick);
+  if (LIVE.on) liveClose();
+  if (AI.live){ AI.view = AI.view.filter(v => v.text.trim()); AI.msgs = liveMsgs(); }
   if (AI.view.filter(v => v.who === "me").length === 0){ AI.started = false; renderAI(); return; }
   micStop(true); stopSpeech(); AI.ending = true; renderAI();
   try {
@@ -2567,11 +2572,265 @@ async function aiEnd(){
     /* add the live corrections from the conversation that the summary didn't already include */
     const seen = new Set(p.items.map(i => i.en.toLowerCase()));
     AI.view.filter(v => v.who === "me" && v.fix).forEach(v => { if (!seen.has(v.fix.r.toLowerCase())){ seen.add(v.fix.r.toLowerCase()); p.corr.push({w:v.fix.w, r:v.fix.r}); p.items.push({en:v.fix.r, zh:"更正：" + v.fix.w, tag:"更正", on:true}); } });
+    if (AI.live) liveScore(p);
     AI.parsed = p; AI.started = false; AI.drill = null;
-    LS.parsed = p; LS.src = "Claude AI 對話"; LS.saveTopic = "AI 對話：" + aiScenario().zh;
+    LS.parsed = p; LS.src = "Claude AI 對話"; LS.saveTopic = (AI.live ? "即時對話：" : "AI 對話：") + aiScenario().zh;
   } catch(e){ AI.err = e.message; }
   AI.ending = false; renderAI();
 }
+/* ================= 即時對話 (Gemini Live API) =================
+   A real-time voice call over one WebSocket: microphone audio goes up all the time (16 kHz PCM), the model's own voice
+   comes back (24 kHz PCM), and WJ can interrupt. No per-sentence correction during the call: the transcript is kept in
+   AI.view and aiEnd() turns it into the usual feedback, so the drills and the mistake bank work the same way.
+   Docs: https://ai.google.dev/gemini-api/docs/live-api (setup → setupComplete → realtimeInput / serverContent). */
+const LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+/* tried in this order; the first one the server accepts is remembered on this device */
+const LIVE_TRY = [
+  {m:"gemini-live-1", voice:true, hints:true}, {m:"gemini-live-1", voice:true}, {m:"gemini-live-1"},
+  {m:"gemini-4-live", voice:true}, {m:"gemini-3.8-live", voice:true}
+];
+const LIVE_WORDS = ["TCAD","implant dose","doping profile","mesh","calibration","SIMS","threshold voltage","leakage","foundry","tape-out","PDK","process window","wafer","nanosheet","FinFET","GAA","DIBL","self-heating","silicon","UMC"];
+const LIVE = {on:false, ready:false, ws:null, stream:null, node:null, src:null, sink:null, handle:"", retry:0, muted:false, st:"", nextT:0, srcs:[], buf:[], bufN:0, pos:0,
+  aiOpen:null, meOpen:null, lastAi:"", nudged:0, endAt:0, voiceAt:0, wake:null, gen:0, paint:0};
+function liveOk(){ return canRec && aiProv() === "gemini" && !!aiKey() && !!window.WebSocket; }
+function liveBarge(){ return S.state.settings.livebarge !== false; }
+function livePause(){ return +S.state.settings.livepause || 1; }
+function liveVoice(){ return gVoice() || "Aoede"; }
+function liveSystem(){
+  const sc = aiScenario();
+  const lvl = {B1:"intermediate (B1): common words, fairly short sentences", B2:"upper-intermediate (B2): natural workplace English", C1:"advanced (C1): native-level English, idioms, challenging follow-ups"}[AI.level];
+  const said = AI.view.filter(v => v.text).slice(-12).map(v => (v.who === "me" ? "WJ: " : "You: ") + v.text).join("\n");
+  return `You are on a live voice call with WJ, a TCAD director at a semiconductor foundry in Taiwan who is practicing spoken English for work.
+
+Scenario: ${sc.en}
+Your role: ${sc.role}. Stay in character and keep it realistic.
+Your attitude: ${AI_MOODS[aiMood()][1]} Keep it for the whole call, while still sounding like a real person.
+WJ's level: ${lvl}. Speak ${S.state.settings.accent === "en-GB" ? "British" : "American"} English ${paceText()}.
+${AI.dur ? `Planned length: about ${AI.dur} minutes. Warm up briefly, then cover the main points of the scenario one by one, getting more challenging.` : ""}
+
+How to talk:
+- Always speak English, even if you hear another language.
+- One to three short sentences per turn, then let WJ speak. Ask one thing at a time and usually end with a question.
+- Ask for reasons, numbers or examples, and push back politely, like a real person in this role.
+- Do NOT correct WJ's English during the call; he gets corrections afterwards. If you did not understand him, ask him to repeat, as people do on the phone.
+- He has a Taiwanese accent and sometimes pauses to think. If he asks for help with a word, help briefly, then go on.
+- Messages in (parentheses) are stage directions from the app, not from WJ: follow them silently and never read them out.${said ? `\n\nThe call was reconnected. The conversation so far:\n${said}` : ""}`;
+}
+function liveSetup(t){
+  const setup = {model: "models/" + t.m, generationConfig: {responseModalities: ["AUDIO"]}, systemInstruction: {parts: [{text: liveSystem()}]},
+    inputAudioTranscription: {}, outputAudioTranscription: {},
+    realtimeInputConfig: {automaticActivityDetection: {silenceDurationMs: Math.round(livePause() * 1000), prefixPaddingMs: 200, endOfSpeechSensitivity: "END_SENSITIVITY_LOW"},
+      activityHandling: liveBarge() ? "START_OF_ACTIVITY_INTERRUPTS" : "NO_INTERRUPTION"},
+    contextWindowCompression: {slidingWindow: {}}, sessionResumption: LIVE.handle ? {handle: LIVE.handle} : {}};
+  if (t.voice) setup.generationConfig.speechConfig = {voiceConfig: {prebuiltVoiceConfig: {voiceName: liveVoice()}}};
+  if (t.hints) setup.inputAudioTranscription = {languageCodes: [S.state.settings.accent || "en-US"], customVocabulary: LIVE_WORDS};
+  return {setup};
+}
+function liveSend(o){ const w = LIVE.ws; if (w && w.readyState === 1){ w.send(JSON.stringify(o)); return true; } return false; }
+function liveStatus(s){ LIVE.st = s; const el = document.getElementById("liveSt"); if (el) el.textContent = s; }
+
+/* one connection attempt: resolves once setupComplete arrives, rejects with {code, reason} */
+function liveOpen(t){
+  return new Promise((res, rej) => {
+    const gen = ++LIVE.gen; let ok = false, ws;
+    try { ws = new WebSocket(LIVE_URL + "?key=" + encodeURIComponent(aiKey())); } catch(e){ rej({code: 0, reason: e.message}); return; }
+    ws.binaryType = "arraybuffer";
+    const timer = setTimeout(() => { if (!ok){ LIVE.gen++; try { ws.close(); } catch(e){} rej({code: 0, reason: "timeout"}); } }, 12000);
+    ws.onopen = () => ws.send(JSON.stringify(liveSetup(t)));
+    ws.onmessage = ev => {
+      if (gen !== LIVE.gen) return;
+      let j; try { j = JSON.parse(typeof ev.data === "string" ? ev.data : new TextDecoder().decode(ev.data)); } catch(e){ return; }
+      if (j.setupComplete && !ok){ ok = true; clearTimeout(timer); LIVE.ws = ws; res(); }
+      liveMessage(j);
+    };
+    ws.onclose = ev => { clearTimeout(timer); if (gen !== LIVE.gen) return; if (!ok) rej({code: ev.code, reason: ev.reason || ""}); else liveDropped(ev); };
+  });
+}
+async function liveConnect(){
+  let i = 0; try { i = Math.min(LIVE_TRY.length - 1, Math.max(0, +localStorage.getItem("wj-english-lab-live") || 0)); } catch(e){}
+  const order = LIVE_TRY.map((_, k) => k).filter(k => k >= i).concat(LIVE_TRY.map((_, k) => k).filter(k => k < i)); let last = null, invalid = true;
+  for (const k of order){
+    if (!LIVE.on) return false;
+    try { await liveOpen(LIVE_TRY[k]); if (invalid) try { localStorage.setItem("wj-english-lab-live", String(k)); } catch(e){} return true; }
+    catch(e){
+      last = e; console.warn("live", LIVE_TRY[k].m, e.code, e.reason);
+      if (e.code !== 1007) invalid = false;   /* busy or out of quota: don't remember the fallback */
+      if (LIVE.handle){ LIVE.handle = ""; }    /* an expired handle also fails the setup */
+      if (/api key|api_key|unregistered|permission|unauth/i.test(e.reason)) break;
+    }
+  }
+  const r = last ? last.reason : "";
+  throw new Error(/api key|api_key|unregistered|permission|unauth/i.test(r) ? "Gemini 不接受這把 API key 用在即時對話（" + r + "）"
+    : /quota|exhaust|rate/i.test(r) ? "即時對話的免費用量暫時用完了，請晚點再試，或先用一般的「開始對話」"
+    : "連不上即時對話" + (r ? "（" + r.slice(0, 160) + "）" : last && last.code ? "（代碼 " + last.code + "）" : "") + "。可以先用一般的「開始對話」");
+}
+
+/* ---------- microphone → 16 kHz PCM, 40 ms chunks ---------- */
+const LIVE_WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("wj-mic",P)`;
+async function liveMic(){
+  LIVE.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+  const ac = audioCtx(); if (ac.state === "suspended") await ac.resume();
+  LIVE.src = ac.createMediaStreamSource(LIVE.stream); LIVE.sink = ac.createGain(); LIVE.sink.gain.value = 0; LIVE.sink.connect(ac.destination);
+  try {
+    if (!ac.audioWorklet) throw new Error("no worklet");
+    if (!ac.wjMic){ const u = URL.createObjectURL(new Blob([LIVE_WORKLET], {type: "application/javascript"})); await ac.audioWorklet.addModule(u); URL.revokeObjectURL(u); ac.wjMic = true; }
+    LIVE.node = new AudioWorkletNode(ac, "wj-mic"); LIVE.node.port.onmessage = e => livePcm(e.data, ac.sampleRate);
+  } catch(e){ LIVE.node = ac.createScriptProcessor(2048, 1, 1); LIVE.node.onaudioprocess = ev => livePcm(ev.inputBuffer.getChannelData(0), ac.sampleRate); }
+  LIVE.src.connect(LIVE.node); LIVE.node.connect(LIVE.sink);
+}
+function livePcm(f, rate){
+  if (!LIVE.on || !LIVE.ready) return;
+  /* average the input samples that fall into each 16 kHz step (cheap low-pass + resample) */
+  const step = rate / 16000; let sum = LIVE.sum || 0, n = LIVE.sumN || 0;
+  /* muted, or no interrupting while the AI talks: keep the line open with silence so nothing (also no echo) gets through */
+  const quiet = LIVE.muted || (!liveBarge() && livePlaying());
+  for (let i = 0; i < f.length; i++){
+    sum += f[i]; n++; LIVE.pos += 1;
+    if (LIVE.pos >= step){ LIVE.pos -= step; const x = quiet ? 0 : Math.max(-1, Math.min(1, sum / n)); LIVE.buf.push(x < 0 ? x * 0x8000 : x * 0x7fff); sum = 0; n = 0; }
+  }
+  LIVE.sum = sum; LIVE.sumN = n;
+  while (LIVE.buf.length >= 640){
+    const part = LIVE.buf.splice(0, 640), b = new Uint8Array(1280), v = new DataView(b.buffer); let e = 0;
+    for (let i = 0; i < 640; i++){ v.setInt16(i * 2, part[i], true); e += part[i] * part[i]; }
+    if (Math.sqrt(e / 640) > 500) LIVE.voiceAt = Date.now();
+    liveSend({realtimeInput: {audio: {data: btoa(String.fromCharCode.apply(null, b)), mimeType: "audio/pcm;rate=16000"}}});
+  }
+}
+
+/* ---------- the model's voice: chunks scheduled back to back ---------- */
+function livePlaying(){ return !!LIVE.srcs.length; }
+function livePlay(b64, mime){
+  const ac = audioCtx(), bin = atob(b64), n = bin.length >> 1; if (!ac || n < 3) return;
+  const f = new Float32Array(n); for (let i = 0; i < n; i++){ let s = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (s >= 32768) s -= 65536; f[i] = s / 32768; }
+  const rate = +((String(mime || "").match(/rate=(\d+)/) || [])[1] || 24000), b = ac.createBuffer(1, n, rate); b.copyToChannel(f, 0);
+  const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination);
+  LIVE.nextT = Math.max(LIVE.nextT, ac.currentTime + 0.06); s.start(LIVE.nextT); LIVE.nextT += b.duration;
+  LIVE.srcs.push(s); s.onended = () => { LIVE.srcs = LIVE.srcs.filter(x => x !== s); if (!LIVE.srcs.length && LIVE.on && LIVE.ready) liveStatus(liveIdleText()); };
+  liveStatus(liveBarge() ? "🔊 對方在說話（可以直接插話）" : "🔊 對方在說話…");
+}
+function liveHush(){ const l = LIVE.srcs; LIVE.srcs = []; l.forEach(s => { s.onended = null; try { s.stop(); } catch(e){} }); LIVE.nextT = 0; }
+function liveIdleText(){ return LIVE.muted ? "🔇 麥克風已靜音" : "🎙️ 換你說，直接開口就好"; }
+
+/* ---------- server messages ---------- */
+function liveJoin(a, b){ if (!a) return String(b).replace(/^\s+/, ""); return a.length >= 8 && b.length > a.length && b.startsWith(a) ? b : a + b; }   /* deltas, or cumulative text */
+function liveMessage(j){
+  if (j.sessionResumptionUpdate && j.sessionResumptionUpdate.resumable && j.sessionResumptionUpdate.newHandle) LIVE.handle = j.sessionResumptionUpdate.newHandle;
+  if (j.goAway) LIVE.goAway = true;
+  const c = j.serverContent; if (!c) return;
+  if (c.interrupted){ LIVE.cutAt = Date.now(); liveHush(); if (LIVE.aiOpen){ LIVE.aiOpen.cut = true; LIVE.aiOpen = null; } LIVE.meOpen = null; liveStatus(liveIdleText()); }
+  if (c.inputTranscription && c.inputTranscription.text) liveHeard(c.inputTranscription.text);
+  if (c.outputTranscription && c.outputTranscription.text){
+    if (!LIVE.aiOpen){ LIVE.aiOpen = {who: "ai", text: "", show: !AI.hide, live: true}; AI.view.push(LIVE.aiOpen); }
+    LIVE.aiOpen.text = liveJoin(LIVE.aiOpen.text, c.outputTranscription.text); LIVE.lastAi = LIVE.aiOpen.text; livePaint();
+  }
+  ((c.modelTurn && c.modelTurn.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data) livePlay(p.inlineData.data, p.inlineData.mimeType); });
+  if (c.turnComplete){
+    LIVE.aiOpen = null; LIVE.meOpen = null; livePaint();
+    if (LIVE.nudged === 2) LIVE.endAt = 1;                         /* the goodbye is finished: end once it has been played */
+    if (LIVE.goAway){ LIVE.goAway = false; liveReconnect(); }      /* the server is about to close: move to a new connection between turns */
+  }
+}
+/* what WJ said. Text can arrive after the answer has started: then it belongs before the open AI bubble */
+function liveHeard(t){
+  if (Date.now() < (LIVE.dropUntil || 0)) return;
+  if (!LIVE.meOpen){
+    LIVE.meOpen = {who: "me", text: "", fix: null, live: true};
+    const i = LIVE.aiOpen ? AI.view.indexOf(LIVE.aiOpen) : -1; if (i >= 0) AI.view.splice(i, 0, LIVE.meOpen); else AI.view.push(LIVE.meOpen);
+  }
+  LIVE.meOpen.text = liveJoin(LIVE.meOpen.text, t);
+  /* the speaker's own voice came back through the microphone: drop it and stop listening while the AI talks */
+  const w = toks(LIVE.meOpen.text), ai = new Set(toks(LIVE.lastAi));
+  if (liveBarge() && (livePlaying() || Date.now() - (LIVE.cutAt || 0) < 3000) && w.length >= 4 && w.filter(x => ai.has(x)).length / w.length >= 0.85){
+    AI.view = AI.view.filter(v => v !== LIVE.meOpen); LIVE.meOpen = null; LIVE.dropUntil = Date.now() + 1500; S.state.settings.livebarge = false; persist("state");
+    toast("麥克風收到了對方的聲音，已關閉「可以插話」。戴耳機就能再打開");
+  }
+  livePaint();
+}
+function livePaint(){ if (LIVE.paint) return; LIVE.paint = setTimeout(() => { LIVE.paint = 0; const el = document.querySelector("#talkBody .chat"); if (!el || TK.mode !== "ai") return;
+  el.innerHTML = aiBubbles(); if (el.lastElementChild) el.lastElementChild.scrollIntoView({block: "nearest"}); }, 80); }
+
+/* ---------- start, clock, reconnect, stop ---------- */
+async function liveStart(){
+  if (!liveOk() || LIVE.on) return;
+  if (auto() && !AI.levelSet) AI.level = cefr("speak");
+  stopSpeech(); micStop(true); audioCtx();   /* inside the tap, so iPhone allows sound */
+  Object.assign(AI, {msgs: [], view: [], started: true, live: true, busy: false, preview: "", parsed: null, err: "", draft: "", t0: Date.now(), dur: aiDur(), closing: false, timeUpSent: false});
+  Object.assign(LIVE, {on: true, ready: false, handle: "", retry: 0, muted: false, nextT: 0, srcs: [], buf: [], pos: 0, sum: 0, sumN: 0, aiOpen: null, meOpen: null, lastAi: "", nudged: 0, endAt: 0, goAway: false, voiceAt: 0, st: "連線中…"});
+  renderAI();
+  try {
+    await liveMic(); if (!LIVE.on) return;
+    if (!await liveConnect()) return;
+  } catch(e){
+    const denied = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+    liveClose(); AI.started = false; AI.live = false;
+    AI.err = denied ? "麥克風權限被拒絕。請在網址列左邊的權限設定允許麥克風" : e && e.name === "NotFoundError" ? "找不到麥克風" : e.message; renderAI(); return;
+  }
+  LIVE.ready = true; AI.t0 = Date.now(); gCount("live"); aiClock();
+  liveSend({realtimeInput: {text: "(The call has just connected. Greet WJ and open the conversation in character with your first line.)"}});
+  liveStatus("對方正要開口…");
+  try { LIVE.wake = await navigator.wakeLock.request("screen"); } catch(e){}
+}
+/* called every second by aiClock(): time nudges are sent only when nobody is speaking */
+function liveTick(){
+  if (!LIVE.on || !LIVE.ready) return;
+  const quiet = !livePlaying() && !LIVE.aiOpen && Date.now() - LIVE.voiceAt > 1500;
+  if (LIVE.endAt && !livePlaying()){ LIVE.endAt = 0; aiEnd(); return; }
+  if (!AI.dur) return;
+  const rem = AI.dur - aiElapsedMin();
+  if (rem <= 0 && LIVE.nudged < 2 && (quiet || rem < -0.5)){
+    LIVE.nudged = 2; LIVE.upAt = Date.now(); toast("時間到，對方講完結尾就會產生回饋");
+    liveSend({realtimeInput: {text: "(Time is up. Close the call now in character with one or two friendly sentences. Do not ask another question.)"}});
+  } else if (rem <= 1.5 && rem > 0.3 && AI.dur >= 5 && !LIVE.nudged && quiet){
+    LIVE.nudged = 1; liveSend({realtimeInput: {text: "(About one minute is left. Start wrapping up with one last short question or a summary.)"}});
+  } else if (LIVE.nudged === 2 && Date.now() - LIVE.upAt > 30000) aiEnd();   /* no goodbye came: end anyway */
+}
+async function liveReconnect(){
+  if (!LIVE.on) return;
+  LIVE.ready = false; LIVE.gen++; const old = LIVE.ws; LIVE.ws = null; try { old && old.close(1000); } catch(e){}
+  const had = !!LIVE.handle; liveStatus("重新連線中…");
+  try { if (!await liveConnect()) return; } catch(e){ liveClose(); AI.err = "連線中斷：" + e.message; renderAI(); return; }
+  LIVE.ready = true; liveStatus(liveIdleText());
+  if (!had || !LIVE.handle) liveSend({realtimeInput: {text: "(The line dropped for a moment and is back. Continue the conversation naturally from where it stopped.)"}});
+}
+function liveDropped(ev){
+  if (!LIVE.on) return;
+  console.warn("live closed", ev.code, ev.reason); liveHush(); LIVE.aiOpen = LIVE.meOpen = null;
+  if (/quota|exhaust/i.test(ev.reason || "") || LIVE.retry >= 3){ liveClose(); AI.err = /quota|exhaust/i.test(ev.reason || "") ? "即時對話的免費用量用完了。已經說的內容還在，可以按「結束並產生回饋」" : "連線一直中斷。已經說的內容還在，可以按「結束並產生回饋」"; renderAI(); return; }
+  LIVE.retry++; liveReconnect();
+}
+function liveClose(){
+  LIVE.on = false; LIVE.ready = false; LIVE.gen++; liveHush();
+  try { LIVE.ws && LIVE.ws.close(1000); } catch(e){} LIVE.ws = null;
+  try { LIVE.src && LIVE.src.disconnect(); LIVE.node && LIVE.node.disconnect(); LIVE.sink && LIVE.sink.disconnect(); } catch(e){}
+  if (LIVE.stream) LIVE.stream.getTracks().forEach(t => t.stop());
+  LIVE.stream = LIVE.src = LIVE.node = LIVE.sink = null; LIVE.aiOpen = LIVE.meOpen = null;
+  try { LIVE.wake && LIVE.wake.release(); } catch(e){} LIVE.wake = null;
+}
+/* leaving the page or tab hangs up; the transcript stays, so feedback is still possible */
+function liveLeave(){ if (LIVE.on){ liveClose(); toast("即時對話已掛斷。回到 AI 對話可以產生回饋"); } }
+window.addEventListener("pagehide", () => { if (LIVE.on) liveClose(); });
+/* the transcript as chat messages, for the feedback request */
+function liveMsgs(){ return [{role: "user", content: "(Transcript of a live voice call follows.)"}].concat(AI.view.filter(v => v.text.trim()).map(v => ({role: v.who === "me" ? "user" : "assistant", content: v.text.trim()}))); }
+/* scores and mistakes once the feedback is in: same scale as the normal conversation (100 a turn, 60 with a correction) */
+function liveScore(p){
+  const mine = AI.view.filter(v => v.who === "me" && wordCount(v.text) >= 2); if (!mine.length) return;
+  mine.forEach(v => { const st = speechStats(v.text, 0); logSpeak({k: "ai", w: st.words, f: st.fill}); });
+  const bad = Math.min(mine.length, p.corr.length); addScore("speak", "即時對話", ((mine.length - bad) * 100 + bad * 60) / mine.length);
+  p.corr.forEach(c => addMistake("即時對話", c.w, c.r, ""));
+}
+function liveCard(){
+  if (AI.started || !liveOk()) return "";
+  return `<div class="card focus"><h3>⚡ 即時對話 <span class="pill new">測試版</span></h3>
+    <p class="small muted">像打電話一樣直接講，對方馬上用聲音回答。用上面的情境、態度、程度和長度；對話中不更正，結束後一次給回饋和練習。</p>
+    <label class="row small"><input type="checkbox" id="liveBarge" ${liveBarge() ? "checked" : ""}> 可以插話（建議戴耳機）</label>
+    <div class="field"><label for="livePause">停頓多久，對方才接話</label><select id="livePause">${[[0.6,"0.6 秒（反應最快）"],[1,"1 秒（建議）"],[1.5,"1.5 秒"],[2.5,"2.5 秒（需要多想一下）"]].map(x => `<option value="${x[0]}"${livePause() === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></div>
+    <button class="btn primary" id="liveStartBtn">⚡ 開始即時對話</button></div>`;
+}
+function liveBar(){
+  return LIVE.on ? `<div class="row between"><span class="small" id="liveSt" role="status">${esc(LIVE.st)}</span><button class="btn small" id="liveMute">${LIVE.muted ? "🎙️ 取消靜音" : "🔇 靜音"}</button></div>`
+    : `<p class="small muted">通話已結束。按上面的「結束並產生回饋」，就會整理剛剛的對話。</p>`;
+}
+
 /* ---------- after the feedback: say the corrected sentences, then a new role-play on the same mistakes ---------- */
 function drillItems(){
   const p = AI.parsed; if (!p) return [];
@@ -2642,6 +2901,11 @@ function parsedBlock(p){
     ${p.hw ? `<div class="warnbox"><b>作業：</b>${esc(p.hw)}</div>` : ""}</div>
     <button class="btn primary" id="lsSave">加入句庫並記錄這堂課</button>`;
 }
+function aiBubbles(){ return AI.view.map((v,i) => v.who === "ai"
+        ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
+            ${LIVE.on ? "" : `<div class="tools"><button class="btn small soft" data-gsay="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>`}
+            ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
+        : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><span class="label">更自然的說法</span><br>${fixDiff(v.fix.w, v.fix.r)} <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join(""); }
 function renderAI(){
   const key = aiKey(); const sc = aiScenario(); const conf = aiConf();
   const settings = `
@@ -2671,15 +2935,11 @@ function renderAI(){
   if (key && (AI.started || AI.view.length)){
     chat = `<div class="card focus">
       <div class="row between"><span class="label">${esc(sc.zh)} · ${AI_MOODS[aiMood()][0]}${AI.started ? ` · <span id="aiTimer">${aiTimeText()}</span>` : ""}</span>${AI.started ? `<button class="btn small" id="aiEndBtn" ${AI.ending || AI.busy ? "disabled" : ""}>${AI.ending ? "產生回饋中…" : "結束並產生回饋"}</button>` : ""}</div>
-      <div class="chat">${AI.view.map((v,i) => v.who === "ai"
-        ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
-            <div class="tools"><button class="btn small soft" data-gsay="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>
-            ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
-        : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><span class="label">更自然的說法</span><br>${fixDiff(v.fix.w, v.fix.r)} <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join("")}
+      <div class="chat">${aiBubbles()}
         ${AI.busy ? (AI.preview ? `<div class="bub ai"><div class="${AI.hide ? "blur" : ""}">${esc(AI.preview)}</div><div class="small muted">語音準備中…</div></div>`
           : `<div class="typing">${aiProvName()} 正在${AI.view.length && AI.view[AI.view.length - 1].pending ? "聽你說的話並" : ""}回應…</div>`) : ""}</div>
       ${AI.err ? `<div class="warnbox">${esc(AI.err)}</div>` : ""}
-      ${AI.started ? answerBox("ai", "按麥克風說話，說完會自動送出；也可以打字") : ""}
+      ${AI.started ? (AI.live ? liveBar() : answerBox("ai", "按麥克風說話，說完會自動送出；也可以打字")) : ""}
     </div>`;
   }
   let fb = "";
@@ -2687,7 +2947,7 @@ function renderAI(){
     fb = `<div class="card"><h3>這次對話的回饋</h3>${AI.parsed.items.length ? parsedBlock(AI.parsed) : `<p class="small muted">沒有解析到回饋格式的句子，可以按「重新開始」再練一次。</p>`}</div>` + drillCard();
   }
   const voiceLink = key && !AI.started ? `<p class="small muted">想長時間純用講的上課（或記錄 DMM 真人課）？用 <button class="btn small" data-tmode="voice">Voice 課</button></p>` : "";
-  $("#talkBody").innerHTML = settings + chat + fb + voiceLink;
+  $("#talkBody").innerHTML = settings + liveCard() + (AI.err && !chat ? `<div class="warnbox">${esc(AI.err)}</div>` : "") + chat + fb + voiceLink;
   const ta = $("#ansText"); if (ta && AI.draft && !MIC.on) ta.value = AI.draft;
   const ci = $("#aiCustom"); if (ci) ci.addEventListener("input", () => { AI.custom = ci.value; });
   const cards = document.querySelectorAll("#talkBody .chat"); if (cards.length) cards[0].lastElementChild && cards[0].lastElementChild.scrollIntoView({block:"nearest"});
@@ -3420,9 +3680,11 @@ function renderLesson(){
 document.addEventListener("change", e => {
   const id = e.target.id; const c = aiConf();
   if (id === "aiTopic"){ AI.topic = e.target.value; renderAI(); }
-  if (id === "aiMood"){ S.state.settings.aimood = e.target.value; persist("state"); if (AI.started) toast("新的態度會在下一句開始生效"); }
+  if (id === "aiMood"){ S.state.settings.aimood = e.target.value; persist("state"); if (AI.started) toast(LIVE.on ? "即時對話要下一通才會換態度" : "新的態度會在下一句開始生效"); }
   if (id === "aiLevel"){ AI.level = e.target.value; AI.levelSet = true; }
   if (id === "aiHands"){ AI.hands = e.target.checked; }
+  if (id === "liveBarge"){ S.state.settings.livebarge = e.target.checked; persist("state"); }
+  if (id === "livePause"){ S.state.settings.livepause = +e.target.value; persist("state"); }
   if (id === "aiDurSel"){ let v = e.target.value;
     if (v === "custom"){ const x = prompt("對話要幾分鐘？（1–120）", String(aiDur() || 10)); v = Math.round(+x); if (!(v >= 1 && v <= 120)){ toast("請輸入 1 到 120 的分鐘數"); renderAI(); return; } }
     S.state.settings.aidur = +v; persist("state"); renderAI(); }
@@ -3516,7 +3778,7 @@ document.addEventListener("click", e => {
     /* if the mic produced this answer, keep its timing for the WPM numbers */
     const ms = MIC.on && MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : 0;
     micStop(true); submitAnswer(d.submit, val, ms); return; }
-  if (d.tmode){ TK.mode = d.tmode; stopSpeech(); micStop(true); clearInterval(QR.cdT); renderTalk(); window.scrollTo(0,0); return; }
+  if (d.tmode){ if (d.tmode !== "ai") liveLeave(); TK.mode = d.tmode; stopSpeech(); micStop(true); clearInterval(QR.cdT); renderTalk(); window.scrollTo(0,0); return; }
   if (d.qcat){ QR.cat = d.qcat; stopSpeech(); micStop(true); qrStart(); renderQR(); return; }
   if (d.rps){ stopSpeech(); micStop(true); rpReset(d.rps); renderRP(); return; }
   if (d.act){
@@ -3658,6 +3920,8 @@ document.addEventListener("click", e => {
     case "syncOff": if (confirm("這台停止同步？紀錄會留在這台，之後可以再用同步碼加入。")){ stopSync(); syncQr = false; renderSettings(); toast("這台已停止同步"); } break;
     case "qrToggle": qrOpen = !qrOpen; renderSettings(); if (qrOpen){ const q = $("#qrToggle"); if (q) q.scrollIntoView({block:"start", behavior:"smooth"}); } break;
     case "aiStartBtn": aiStart(); break;
+    case "liveStartBtn": liveStart(); break;
+    case "liveMute": LIVE.muted = !LIVE.muted; b.textContent = LIVE.muted ? "🎙️ 取消靜音" : "🔇 靜音"; if (!livePlaying()) liveStatus(liveIdleText()); break;
     case "aiEndBtn": aiEnd(); break;
   }
 });
@@ -3714,7 +3978,7 @@ const TICK = 15; let lastAct = Date.now();
 function studying(){
   if (document.visibilityState !== "visible") return false;
   let speaking = !!curSrc; try { speaking = speaking || (hasTTS && speechSynthesis.speaking); } catch(e){}
-  return speaking || MIC.on || Date.now() - lastAct < 90000;
+  return speaking || MIC.on || LIVE.on || Date.now() - lastAct < 90000;
 }
 const SKILL = {listen:"聽力", talk:"口說", read:"閱讀", write:"寫作", bank:"字庫"};
 setInterval(() => {
