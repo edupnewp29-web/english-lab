@@ -137,6 +137,14 @@ nav.tabs .cnt:empty{display:none}
 .seg button.on{background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.12);color:var(--accent)}
 .seg.s4{grid-template-columns:repeat(4,1fr)}
 .seg.s4 button{font-size:.86rem;padding:0 2px}
+.seg.s5{grid-template-columns:1fr 1fr 1.5fr 1.5fr 1.5fr}
+.seg.s5 button{font-size:.82rem;padding:0 1px;white-space:nowrap}
+.pnscore{display:flex;align-items:center;gap:8px}.pnscore b{font-size:2.6rem;line-height:1}
+.pnwords{display:flex;flex-wrap:wrap;gap:8px}
+.pnw{border:0;background:transparent;font-size:1.15rem;font-weight:600;min-height:44px;padding:4px 8px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;border-bottom:3px solid currentColor}
+.pnw small{font-size:.7rem;font-weight:500}
+.pnscore.ok b,.pnw.ok,.pnp.ok{color:var(--ok)}.pnscore.mid b,.pnw.mid,.pnp.mid{color:var(--warn)}.pnscore.low b,.pnw.low,.pnp.low{color:var(--bad)}
+.pnp{margin-right:6px;white-space:nowrap}
 /* speaking & conversation */
 .btn.mic{min-width:132px;font-weight:600}
 .btn.mic.rec{background:var(--bad);border-color:var(--bad);color:#fff;animation:pulse 1.4s ease-in-out infinite}
@@ -1086,6 +1094,7 @@ function mergePart(p, a, b){
     const o = clone(a);   /* settings stay this device's own */
     const latest = (x, y) => { const m = Object.assign({}, y || {}); Object.entries(x || {}).forEach(([k, v]) => { const r = m[k]; if (!r || (v.last || 0) >= (r.last || 0)) m[k] = v; }); return m; };
     o.srs = latest(a.srs, b.srs); o.gsrs = latest(a.gsrs, b.gsrs); o.mcat = Object.assign({}, b.mcat || {}, a.mcat || {}); o.mzh = Object.assign({}, b.mzh || {}, a.mzh || {});
+    o.pron = {w: latest((a.pron || {}).w, (b.pron || {}).w), snd: latest((a.pron || {}).snd, (b.pron || {}).snd)};
     o.lv = {}; new Set([...Object.keys(a.lv || {}), ...Object.keys(b.lv || {})]).forEach(k => { const x = (a.lv || {})[k], y = (b.lv || {})[k]; o.lv[k] = !y ? x : !x ? y : (y.since || 0) > (x.since || 0) ? y : x; });
     const sa = a.streak || {}, sb = b.streak || {}; o.streak = (sb.last || "") > (sa.last || "") || (sb.last === sa.last && (sb.count || 0) > (sa.count || 0)) ? sb : sa;
     const na = a.newToday || {}, nb = b.newToday || {};
@@ -1376,20 +1385,21 @@ const hasSTT = !!SRCls;
 const MIC = {rec:null, on:false, ctx:"", base:"", fin:"", tmp:"", t0:0, t1:0, onDone:null, userStop:false};
 /* how long a pause (ms) counts as "done talking"; quick answers allow longer thinking pauses */
 /* pause length is a setting (default 2 s); quick answers get extra thinking time, read-aloud a bit less */
-function silenceMs(ctx){ const b = (S.state.settings.silence || 2) * 1000; return ctx === "qr" ? b + 1500 : ctx === "read" ? Math.min(b, 1800) : b; }
+function silenceMs(ctx){ const b = (S.state.settings.silence || 2) * 1000; return ctx === "qr" ? b + 1500 : ctx === "read" ? Math.min(b, 1800) : ctx === "pron" ? Math.min(b, 1500) : b; }
 function autoSend(){ return S.state.settings.autoSend !== false; }
 function micText(){ return (MIC.base + " " + MIC.fin + " " + MIC.tmp).replace(/\s+/g," ").trim(); }
 function micPaint(){
   const ta = document.getElementById("ansText"); if (ta && MIC.on && MIC.mode !== "rec") ta.value = micText();
   if (MIC.mode === "rec"){
     document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === MIC.ctx; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
-    const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "錄音中…說完停頓一下就會送給 Gemini 聽" : "錄音中…說完按「說完了」") : "錄音中…請直接開口") : "";
+    const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "錄音中…說完停頓一下就會自動送出" : "錄音中…說完按「說完了」") : "錄音中…請直接開口") : "";
     return;
   }
   document.querySelectorAll("[data-mic]").forEach(b => { const on = MIC.on && b.dataset.mic === MIC.ctx; b.classList.toggle("rec", on); b.textContent = on ? "■ 說完了" : "🎤 開始說"; });
   const st = document.getElementById("micStat"); if (st) st.textContent = MIC.on ? (MIC.t0 ? (autoSend() ? "聆聽中…說完停頓一下就會自動送出" : "聆聽中…說完按「說完了」") : "聆聽中…還沒聽到聲音，請直接開口") : (hasSTT ? "" : "這個瀏覽器不支援語音辨識，請用打字回答（建議用 Chrome / Edge）");
 }
 function micStart(ctx, onDone){
+  if (ctx === "pron"){ recStart(ctx); return true; }
   if (["ai","rp","qr","read","gram","drill"].includes(ctx) && earOn()){ recStart(ctx, onDone); return true; }
   if (!hasSTT){ toast("這個瀏覽器不支援語音辨識，請改用打字，或用 Chrome / Edge 開啟"); return false; }
   if (MIC.on) micStop(true);
@@ -1464,9 +1474,9 @@ async function recStart(ctx, onDone){
     if (!REC.keep) return;
     if (dur < 700 || !REC.chunks.length){ toast("沒有錄到聲音，再說一次，或直接打字"); return; }
     /* the level meter heard (almost) no voice: don't send silence or background noise to Gemini */
-    if (REC.vad && REC.voiced < 400){ toast("沒有聽到你說話，準備好再按 🎤 開始說，或直接打字"); return; }
+    if (REC.vad && REC.voiced < (ctx === "pron" ? 100 : 400)){ toast("沒有聽到你說話，準備好再按 🎤 開始說，或直接打字"); return; }
     const blob = new Blob(REC.chunks, {type: mr.mimeType || mime || "audio/webm"}), ms = MIC.t0 ? Math.max(1000, MIC.t1 - MIC.t0) : dur;
-    if (ctx === "ai") aiSendAudio(blob, ms); else recTranscribe(blob, ms, ctx, onDone, tk);
+    if (ctx === "ai") aiSendAudio(blob, ms); else if (ctx === "pron") pnGot(blob, ms); else recTranscribe(blob, ms, ctx, onDone, tk);
   };
   mr.start(250);
   /* simple voice-activity detection for auto-send */
@@ -1479,7 +1489,7 @@ async function recStart(ctx, onDone){
       an.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
       const rms = Math.sqrt(s / buf.length), now = Date.now();
       if (now - t0 < 300){ floor = Math.min(0.03, Math.max(floor, rms)); return; }
-      if (rms > Math.max(0.015, floor * 3)){ REC.voiced += 100; if (!MIC.t0 && REC.voiced >= 300){ MIC.t0 = now - 300; micPaint(); } MIC.t1 = now; }
+      if (rms > Math.max(0.015, floor * 3)){ REC.voiced += 100; if (!MIC.t0 && REC.voiced >= (ctx === "pron" ? 100 : 300)){ MIC.t0 = now - 300; micPaint(); } MIC.t1 = now; }
       if (MIC.t0 && autoSend() && now - MIC.t1 > silenceMs(MIC.ctx)) micStop(false);
       /* nobody spoke: close the mic instead of recording silence */
       else if (!MIC.t0 && now - t0 > 15000){ micStop(true); toast("沒有聽到聲音，麥克風先關閉。準備好再按 🎤 開始說"); }
@@ -1769,7 +1779,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.2", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.3", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2174,13 +2184,217 @@ function addItems(arr, src){
    ai    = AI 對話: free conversation with Claude (user's own API key), live corrections + hints
    voice = the original "模擬課" page: prompt for Claude voice mode, paste feedback back */
 const TK = {mode:"shadow"};
+/* ================= PRONUNCIATION =================
+   Say a word or a sentence, get a score per word, what it sounded like, and how to fix it.
+   Two judges: Gemini listens to the recording (free, an estimate) or Azure Pronunciation Assessment
+   (optional, the user's own key: measures every sound). Weak words and sounds are kept in state.pron (synced). */
+const PG = {
+  th: {n:"th 音", ipa:["θ","ð"], tip:"舌尖輕輕伸到上下牙齒之間再吹氣。不要唸成 s、z 或 d。",
+    w:["think|想","three|三","thick|厚的","method|方法","both|兩者都","this|這個","other|其他的","width|寬度"],
+    s:["I think this method is better.|我認為這個方法比較好。","The third layer is thicker than the other two.|第三層比另外兩層厚。","We need both the width and the length.|寬度和長度我們都需要。"]},
+  rl: {n:"r / l", ipa:["ɹ","r","l"], tip:"r：舌頭往後縮、不碰到上顎，嘴唇微圓。l：舌尖頂住上排牙齒後面。",
+    w:["light|光","right|右邊；正確","layer|層","rate|速率","late|晚的","result|結果","parallel|平行的","problem|問題","world|世界"],
+    s:["The leakage rate is really low.|漏電率真的很低。","All the results look right to me.|所有結果在我看來都正確。","Please collect the correct file for the final review.|請收集最終審查用的正確檔案。"]},
+  vw: {n:"v / w", ipa:["v","w"], tip:"v：上排牙齒輕碰下嘴唇，要有震動。w：嘴唇圓起來往前推，牙齒不碰嘴唇。",
+    w:["voltage|電壓","value|數值","vary|變化","very|非常","wafer|晶圓","well|井；很好","device|元件","wave|波"],
+    s:["The voltage varies across the wafer.|電壓在晶圓各處有變化。","We have to verify every value.|我們必須驗證每個數值。","Which device works very well?|哪個元件運作得很好？"]},
+  ii: {n:"長 ee / 短 i", ipa:["iː","i","ɪ"], tip:"ee（sheet）：嘴角往兩邊拉、聲音拉長。短 i（ship）：嘴巴放鬆、短促，介於「一」和「ㄝ」之間。",
+    w:["sheet|薄片","ship|出貨","leak|漏","lick|舔","heat|熱","hit|打中","field|場","filled|填滿的","this|這個","these|這些"],
+    s:["These six sheets need heat treatment.|這六片需要熱處理。","We still see a leak in this region.|我們在這個區域仍然看到漏電。","The electric field is filled in here.|電場已經填在這裡。"]},
+  ae: {n:"a / e（bad / bed）", ipa:["æ","ɛ","e"], tip:"æ（bad）：嘴巴張大、下巴往下。e（bed）：嘴巴只張一半。",
+    w:["bad|壞的","bed|床","gap|間隙","pattern|圖形","band|能帶","bend|彎曲","mesh|網格","mask|光罩","test|測試"],
+    s:["The band gap depends on the strain.|能隙取決於應變。","That mesh has a bad element.|那個網格有一個壞元素。","Let me check the last batch again.|讓我再檢查一次最後那批。"]},
+  end: {n:"字尾子音", ipa:["t","d","k","g","p","b","s","z","m","n"], tip:"字尾的 t、d、k、p、s 都要發出來，但後面不要多加「ㄜ」。例如 test 不是「泰斯特」。",
+    w:["test|測試","gate|閘極","build|建造","shift|偏移","limit|限制","node|節點","chip|晶片","cost|成本","steps|步驟"],
+    s:["The test chip failed last week.|測試晶片上週失敗了。","We must reduce the cost of each step.|我們必須降低每個步驟的成本。","The gate length is at the limit.|閘極長度已到極限。"]},
+  ed: {n:"-ed 字尾", ipa:[], tip:"無聲子音後唸 t（fixed）；有聲音後唸 d（changed）；只有 t、d 後才唸 id（tested）。",
+    w:["fixed|修好了","checked|檢查了","changed|改變了","measured|量測了","simulated|模擬了","tested|測試了","improved|改善了","needed|需要了"],
+    s:["We fixed the bug and tested it again.|我們修好了錯誤並再次測試。","The team measured and simulated the same device.|團隊量測並模擬了同一個元件。","I checked the data and changed the model.|我檢查了資料並修改了模型。"]},
+  str: {n:"重音", ipa:[], tip:"重音的音節要更大聲、更長、音調更高，其他音節放輕、放短。重音錯了，對方常常就聽不懂。",
+    w:["development|開發（de-VEL-op-ment）","analysis|分析（a-NAL-y-sis）","technology|技術（tech-NOL-o-gy）","engineer|工程師（en-gi-NEER）","calibrate|校正（CAL-i-brate）","calibration|校正（cal-i-BRA-tion）","parameter|參數（pa-RAM-e-ter）","percentage|百分比（per-CEN-tage）"],
+    s:["The analysis shows a significant improvement.|分析顯示有顯著的改善。","Our engineers are developing a new technology.|我們的工程師正在開發新技術。","Which parameters did you use for calibration?|你用哪些參數做校正？"]},
+  pro: {n:"專業字", ipa:[], tip:"會議中最常用的字，先慢慢唸清楚每個音節，再加快。",
+    w:["semiconductor|半導體","simulation|模擬","threshold|門檻；臨界","leakage|漏電","silicon|矽","germanium|鍺","variability|變異性","convergence|收斂","mobility|遷移率","electrostatics|靜電學"],
+    s:["The threshold voltage shifts with the channel length.|臨界電壓隨通道長度偏移。","Our simulation matches the silicon data.|我們的模擬與矽數據吻合。","Carrier mobility drops at high temperature.|載子遷移率在高溫下降低。","Self-heating is a serious issue in nanosheet devices.|自熱在奈米片元件中是嚴重的問題。"]}
+};
+const PH_TIP = {"θ":PG.th.tip, "ð":"舌尖放在牙齒之間，聲帶要震動。不要唸成 d 或 z。", "ɹ":"舌頭往後縮、不碰上顎，嘴唇微圓。", "l":"舌尖頂住上排牙齒後面；在字尾也要頂到。", "v":"上排牙齒輕碰下嘴唇並震動，不要唸成 w 或 b。", "w":"嘴唇先圓起來再打開，牙齒不碰嘴唇。",
+  "iː":"嘴角往兩邊拉，聲音拉長。", "ɪ":"嘴巴放鬆、短促，不要唸成長的 ee。", "æ":"嘴巴張大、下巴往下。", "ɛ":"嘴巴張一半，不要張太大。", "ʌ":"嘴巴微張，短促的「ㄚ」。", "ə":"輕輕帶過的「ㄜ」，不要加重。", "ɝ":"「ㄦ」的音，舌頭往後捲。", "ɑ":"嘴巴張大的「ㄚ」。", "ɔ":"嘴唇圓起來的「ㄛ」。", "oʊ":"由「ㄛ」滑到「ㄨ」，要滑完。", "uː":"嘴唇圓而突出，聲音拉長。", "ʊ":"短促放鬆的「ㄨ」。", "eɪ":"由「ㄝ」滑到「一」，要滑完。", "aɪ":"由「ㄚ」滑到「一」，要滑完。", "aʊ":"由「ㄚ」滑到「ㄨ」，要滑完。", "ɔɪ":"由「ㄛ」滑到「一」。",
+  "s":"無聲的 s，字尾也要發出來。", "z":"和 s 嘴型一樣，但聲帶要震動。", "ʃ":"嘴唇突出，像叫人安靜的「噓」。", "ʒ":"和 sh 嘴型一樣，但聲帶要震動。", "tʃ":"短促有力的「ㄑ」加圓唇。", "dʒ":"和 ch 嘴型一樣，但聲帶要震動。", "t":"舌尖頂上牙齦後彈開；字尾輕輕收住，不要加「ㄜ」。", "d":"和 t 位置一樣，聲帶震動；字尾不要省略。", "k":"舌根頂住再彈開；字尾不要省略。", "g":"和 k 位置一樣，聲帶震動。", "p":"雙唇閉緊再彈開；字尾不要省略。", "b":"雙唇閉緊，聲帶震動。", "f":"上排牙齒碰下嘴唇吹氣。", "n":"舌尖頂上牙齦，鼻音要收完。", "m":"字尾雙唇一定要閉起來。", "ŋ":"舌根頂住的鼻音，後面不要多加 g。", "h":"輕輕呼氣，不要像「ㄏ」那麼重。", "j":"像「一」快速滑過。"};
+const SAPI = {th:"θ",dh:"ð",r:"ɹ",iy:"iː",ih:"ɪ",ae:"æ",eh:"ɛ",ah:"ʌ",ax:"ə",er:"ɝ",aa:"ɑ",ao:"ɔ",ow:"oʊ",uw:"uː",uh:"ʊ",ey:"eɪ",ay:"aɪ",aw:"aʊ",oy:"ɔɪ",sh:"ʃ",zh:"ʒ",ch:"tʃ",jh:"dʒ",ng:"ŋ",y:"j",hh:"h"};
+const PN = {src:"mix", q:[], i:0, res:null, first:[], busy:false, err:"", url:"", tk:0, done:false};
+function pnState(){ const p = S.state.pron || (S.state.pron = {}); p.w = p.w || {}; p.snd = p.snd || {}; return p; }
+function pnIpa(x){ x = String(x || "").replace(/[\/\[\]ˈˌ\s]/g, ""); return ({r:"ɹ", i:"iː", e:"ɛ", u:"uː", "ɜː":"ɝ", "ɜr":"ɝ", "ər":"ɝ", "ɚ":"ɝ", o:"oʊ", "əʊ":"oʊ", "ɑː":"ɑ", "ɔː":"ɔ", "ʧ":"tʃ", "ʤ":"dʒ", "ɡ":"g"})[x] || x; }
+function pnGroup(ipa){ const k = Object.keys(PG).find(g => PG[g].ipa.some(x => pnIpa(x) === ipa)); return k || ""; }
+function pnItem(x, g){ const [t, zh] = x.split("|"); return {t, zh, g}; }
+function pnWeakWords(){ return Object.entries(pnState().w).filter(x => x[1].s < 75).sort((a, b) => a[1].s - b[1].s); }
+function pnWeakSounds(){ return Object.entries(pnState().snd).filter(x => x[1].n > 0).sort((a, b) => b[1].n - a[1].n); }
+function pnStart(src){
+  if (src) PN.src = src;
+  const grp = (g, a, b) => shuffle(PG[g].w).slice(0, a).concat(shuffle(PG[g].s).slice(0, b)).map(x => pnItem(x, g));
+  const weak = n => pnWeakWords().slice(0, n).map(([w, x]) => ({t:w, zh:x.zh || "", from:x.ex || "", g:x.g || "", weak:true}));
+  let q;
+  if (PN.src === "weak") q = weak(12);
+  else if (PN.src === "sent") q = shuffle(BUILTIN.filter(p => { if (p.kind !== "phrase") return false; const n = p.en.split(/\s+/).length; return n >= 5 && n <= 12; })).slice(0, 8).map(p => ({t:p.en, zh:p.zh, g:""}));
+  else if (PG[PN.src]) q = grp(PN.src, 6, 3);
+  else {   /* today's mix: weak words, then the weakest kinds of sound, then others */
+    const g = [...new Set(pnWeakSounds().map(x => pnGroup(x[0])).filter(Boolean))].slice(0, 2), rest = shuffle(Object.keys(PG).filter(k => !g.includes(k)));
+    q = weak(3); g.concat(rest).slice(0, 3).forEach(k => { q = q.concat(grp(k, 1, 1)); });
+    const seen = new Set(); q = q.filter(x => !seen.has(x.t) && seen.add(x.t));
+  }
+  micStop(true); PN.tk++; Object.assign(PN, {q, i:0, res:null, first:[], busy:false, err:"", done:false}); pnUrl(null);
+}
+function pnUrl(blob){ if (PN.url) URL.revokeObjectURL(PN.url); PN.url = blob ? URL.createObjectURL(blob) : ""; }
+function azConf(){ const c = aiConf(); return c.azkey && c.azreg ? {key:c.azkey, reg:c.azreg} : null; }
+/* a region name (southeastasia) or the resource's own address from the Azure portal; nothing else may receive the key */
+function azUrl(reg){
+  const m = String(reg).trim().toLowerCase().match(/^https:\/\/([a-z0-9-]+)\.(cognitiveservices\.azure\.com|api\.cognitive\.microsoft\.com|stt\.speech\.microsoft\.com)\/?/);
+  const q = "/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed";
+  if (m) return m[2] === "cognitiveservices.azure.com" ? `https://${m[1]}.cognitiveservices.azure.com/stt${q}` : `https://${m[1]}.stt.speech.microsoft.com${q}`;
+  const r = String(reg).toLowerCase().replace(/\s+/g, ""); return /^[a-z0-9]+$/.test(r) ? `https://${r}.stt.speech.microsoft.com${q}` : "";
+}
+function pnGem(){ return aiProv() === "gemini" && !!aiKey(); }
+function pnJudge(){ return !canRec ? "" : azConf() ? "azure" : pnGem() && Date.now() >= gChatOff() ? "gemini" : ""; }
+/* called by the recorder */
+async function pnGot(blob, ms){
+  const it = PN.q[PN.i], tk = ++PN.tk; if (!it || currentView() !== "talk" || TK.mode !== "pron") return;
+  pnUrl(blob); PN.busy = true; PN.err = ""; renderPron();
+  let res = null, err = "";
+  try {
+    if (azConf()){
+      try { res = await pnAzure(blob, it.t); }
+      catch(e){ if (e.silent || !pnGem()) throw e; toast("Azure：" + e.message + "。這次先用 Gemini 評分"); res = await pnGemini(blob, it.t); }
+    } else res = await pnGemini(blob, it.t);
+  } catch(e){ err = e.message === "NOKEY" ? "請先到設定輸入 Gemini API key" : e.message; }
+  if (tk !== PN.tk) return;
+  PN.busy = false; PN.err = err;
+  if (res){ PN.res = res; pnSave(it, res, ms); }
+  if (currentView() === "talk" && TK.mode === "pron") renderPron();
+}
+const PN_SYS = `You are a strict but fair English pronunciation examiner. The speaker is a Mandarin speaker from Taiwan. You get a TARGET text and a recording of it.
+Judge only what you really hear in the audio; never assume a word was right because it is in the target.
+Step 1: write down what a native listener who has not seen the target would understand. If a word sounds the same as the target word (homophone), use the target spelling.
+Step 2: score every target word from 0 to 100: 95 = like a native speaker, 85 = clear with a light accent, 70 = understandable but one sound is clearly off, 50 = wrong sound or could be taken for another word, 20 = unrecognizable, 0 = not said.
+Listen for: th said as s/z/d, r and l mixed, v said as w or b, long ee vs short i, ae vs e, missing or added sounds at the end of words (test -> "tes" or "test-uh"), -ed endings, wrong word stress.
+Reply in exactly this format and nothing else:
+HEARD: <what you heard>
+1: <target word> | <score> | <the problem sound in IPA, or -> | <how it sounded, in English letters, or -> | <how to fix it, Traditional Chinese, under 30 characters, or ->
+(one numbered line for every target word, in order)
+FLUENCY: <0-100: smooth, natural speed, no wrong pauses>
+NOTE: <the one most important thing to improve, Traditional Chinese, one sentence>
+If the recording has no clear human speech, reply only: HEARD: (none)`;
+function pnWords(t){ return t.split(/\s+/).map(w => w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "")).filter(Boolean); }
+const PN_SILENT = () => Object.assign(new Error("沒有聽到清楚的聲音，靠近麥克風再說一次"), {silent:true});
+async function pnGemini(blob, target){
+  const words = pnWords(target), audio = await makeAudioPart(blob);
+  const out = await callGemini(PN_SYS, [{role:"user", content:"TARGET: " + target + "\nWords: " + words.map((w, i) => `${i + 1}. ${w}`).join("  "), audio}], 1500);
+  return pnParse(out.text, target);
+}
+function pnParse(text, target){
+  const words = pnWords(target), get = k => ((text.match(new RegExp("^\\W*" + k + "\\W*[:：]\\s*(.*)$", "mi")) || [])[1] || "").trim(), heard = get("HEARD");
+  if (/^\(?none\)?\.?$/i.test(heard) || (!heard && !/^\s*1\s*[:.]/m.test(text))) throw PN_SILENT();
+  const no = x => !x || /^[-–—]+$/.test(x), W = words.map(w => ({w, s:null, ipa:"", as:"", tip:""}));
+  text.split(/\r?\n/).forEach(l => { const m = l.match(/^\W*(\d+)\s*[:.)]\s*(.+)$/); if (!m || !W[+m[1] - 1]) return; const c = m[2].split("|").map(x => x.trim()), n = parseInt(c[1], 10); if (!(n >= 0)) return;
+    Object.assign(W[+m[1] - 1], {s: Math.min(100, n), ipa: no(c[2]) ? "" : pnIpa(c[2]), as: no(c[3]) ? "" : c[3].slice(0, 40), tip: no(c[4]) ? "" : c[4].slice(0, 80)}); });
+  if (W.filter(x => x.s === null).length > words.length / 2) throw new Error("AI 這次的評分格式不完整，請再說一次");
+  /* a second check on the examiner: a word that was not even understood cannot score well */
+  const miss = align(target, heard).ops.filter(o => o[0] === "miss").map(o => o[1]);
+  W.forEach(x => { if (x.s === null) x.s = 70; const k = toks(x.w).join(" "), i = miss.indexOf(k); if (i >= 0){ miss.splice(i, 1); x.s = Math.min(x.s, 55); } });
+  const fl = parseInt(get("FLUENCY"), 10), flu = fl >= 0 ? Math.min(100, fl) : null, acc = avgOf(W.map(x => x.s));
+  return {by:"gemini", words:W, heard, acc: Math.round(acc), flu, score: Math.round(flu === null || W.length < 3 ? acc : acc * 0.85 + flu * 0.15), note: get("NOTE")};
+}
+async function pnAzure(blob, target){
+  const c = azConf(), url = azUrl(c.reg); if (!url) throw new Error("區域設定不正確");
+  const bin = atob(await toWav16k(blob)), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const conf = btoa(unescape(encodeURIComponent(JSON.stringify({ReferenceText:target, GradingSystem:"HundredMark", Granularity:"Phoneme", Dimension:"Comprehensive", EnableMiscue:"True"}))));
+  let r; try { r = await fetch(url, {method:"POST", headers:{"Ocp-Apim-Subscription-Key":c.key, "Content-Type":"audio/wav; codecs=audio/pcm; samplerate=16000", "Accept":"application/json", "Pronunciation-Assessment":conf}, body:bytes}); }
+  catch(e){ throw new Error("連不上 Azure，請檢查區域名稱和網路"); }
+  if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "金鑰或區域不正確（" + r.status + "）" : r.status === 429 ? "額度或速度達到上限（429）" : "服務回傳錯誤（" + r.status + "）");
+  return pnAzParse(await r.json());
+}
+/* scores sit either directly on the item or inside PronunciationAssessment, depending on the service version */
+function pnAzParse(j){
+  const g = o => Object.assign({}, o, (o && o.PronunciationAssessment) || {}), nb = j.NBest && j.NBest[0];
+  if (!nb || !(nb.Words || []).length || /Silence|NoMatch/i.test(String(j.RecognitionStatus))) throw PN_SILENT();
+  const top = g(nb), rd = x => Math.round(+x || 0);
+  const W = nb.Words.map(w0 => { const w = g(w0), er = w.ErrorType || "None";
+    const ph = (w0.Phonemes || []).map(p => ({p: SAPI[String(p.Phoneme).toLowerCase()] || pnIpa(p.Phoneme), s: rd(g(p).AccuracyScore)})).filter(p => p.p), low = ph.slice().sort((a, b) => a.s - b.s)[0], bad = low && low.s < 70 ? low : null;
+    return {w: w0.Word, s: er === "Omission" ? 0 : rd(w.AccuracyScore), extra: er === "Insertion", ipa: bad ? bad.p : "", ph, as: er === "Omission" ? "沒有唸到" : er === "Insertion" ? "多唸的字" : "", tip: bad ? PH_TIP[bad.p] || "" : ""}; });
+  const real = W.filter(x => !x.extra);
+  return {by:"azure", words:W, heard:"", acc: rd(top.AccuracyScore), flu: top.FluencyScore === undefined ? null : rd(top.FluencyScore), comp: top.CompletenessScore === undefined ? null : rd(top.CompletenessScore), score: top.PronScore === undefined ? Math.round(avgOf(real.map(x => x.s))) : rd(top.PronScore), note:""};
+}
+/* remember weak words and sounds; a good second try takes them off again */
+function pnSave(it, res, ms){
+  const P = pnState(), now = Date.now();
+  res.words.forEach(x => { if (x.extra) return; const k = x.w.toLowerCase(), old = P.w[k]; if (k.length < 2) return;
+    if (x.s < 75 || old) P.w[k] = {s: x.s, n: (old ? old.n : 0) + 1, last: now, ex: it.t.includes(" ") ? it.t : (old && old.ex) || "", zh: it.t.toLowerCase() === k ? it.zh : (old && old.zh) || "", g: it.t.toLowerCase() === k ? it.g : (old && old.g) || ""};
+    if (x.s < 75 && x.ipa){ const s = P.snd[x.ipa] || {n:0, ws:[]}; P.snd[x.ipa] = {n: Math.min(20, s.n + 1), last: now, ws: [k].concat(s.ws.filter(w => w !== k)).slice(0, 4)}; }
+    else if (x.s >= 85) Object.entries(P.snd).forEach(([p, s]) => { if (s.n > 0 && s.ws.includes(k)) P.snd[p] = {n: s.n - 1, last: now, ws: s.ws.filter(w => w !== k)}; }); });
+  const ks = Object.keys(P.w); if (ks.length > 400) ks.sort((a, b) => P.w[a].last - P.w[b].last).slice(0, ks.length - 400).forEach(k => delete P.w[k]);
+  if (PN.first[PN.i] === undefined){ PN.first[PN.i] = {a: res.score, b: res.score}; addScore("speak", "發音", res.score); }
+  else PN.first[PN.i].b = Math.max(PN.first[PN.i].b, res.score);
+  logSpeak({k:"pron", w: res.words.length, acc: res.score / 100}); persist("state");
+}
+function pnTone(s){ return s >= 85 ? "ok" : s >= 70 ? "mid" : "low"; }
+function pnResult(it){
+  const r = PN.res, bad = r.words.filter(x => x.s < 80 || x.extra).sort((a, b) => a.s - b.s).slice(0, 4);
+  return `<div class="pnscore ${pnTone(r.score)}"><b>${r.score}</b><span>分${r.words.length > 2 ? `<br><small>準確 ${r.acc}${r.flu !== null ? ` · 流暢 ${r.flu}` : ""}${r.comp !== undefined && r.comp !== null ? ` · 完整 ${r.comp}` : ""}</small>` : ""}</span></div>
+    <div class="pnwords">${r.words.map(x => `<button class="pnw ${pnTone(x.extra ? 0 : x.s)}" data-say="${esc(x.w)}" aria-label="${esc(x.w)}，${x.s} 分，播放正確發音">${esc(x.w)}<small>${x.extra ? "多" : x.s}</small></button>`).join("")}</div>
+    ${r.heard && toks(r.heard).join(" ") !== toks(it.t).join(" ") ? `<p class="small muted">聽起來像：<b>${esc(r.heard)}</b></p>` : ""}
+    ${bad.map(x => `<div class="fb bad"><b>${esc(x.w)}${x.ipa ? ` <span class="pill">/${esc(x.ipa)}/</span>` : ""}${x.as ? `<span class="small muted">　${r.by === "gemini" ? "聽起來像 " : ""}${esc(x.as)}</span>` : ""}</b>
+        ${x.tip || PH_TIP[x.ipa] ? `<span>${esc(x.tip || PH_TIP[x.ipa])}</span>` : ""}
+        ${x.ph && x.ph.length ? `<span class="small">每個音：${x.ph.map(p => `<span class="pnp ${pnTone(p.s)}">${esc(p.p)} ${p.s}</span>`).join(" ")}</span>` : ""}
+        <span class="row"><button class="btn small soft" data-say="${esc(x.w)}">▶ 正確</button><button class="btn small" data-say="${esc(x.w)}" data-rate-sp="0.6">慢速</button>${it.t.includes(" ") && !x.extra ? `<button class="btn small" data-pnword="${esc(x.w)}">單獨練這個字</button>` : ""}</span></div>`).join("")}
+    ${!bad.length ? `<div class="fb good"><b>發音清楚！</b></div>` : ""}
+    ${r.note ? `<p class="small">💡 ${esc(r.note)}</p>` : ""}`;
+}
+function azBox(){
+  const c = azConf();
+  return `<details class="card" id="azBox"${PN.azOpen ? " open" : ""}><summary>${c ? "評分方式：Azure 專業評分 ✓" : "想要更準的評分？接上 Azure（選用）"}</summary>
+    ${c ? `<p class="small">區域：${esc(c.reg)}　金鑰：…${esc(c.key.slice(-4))}（只存在這台裝置）</p><button class="btn small" id="azClear">移除，改回 Gemini 評分</button>`
+    : `<p class="small muted">Gemini 是 AI 聽錄音後<b>估計</b>的分數，同一句每次可能差幾分。Azure 發音評估是專門量測每個音的服務，免費方案（F0）每月有 5 小時語音額度；申請時微軟通常會要求信用卡驗證。</p>
+      <ol class="small"><li>到 portal.azure.com，建立「Speech」資源，定價層選 <b>F0（免費）</b>。</li><li>在資源的「金鑰與端點」複製 KEY 1 和區域（例如 southeastasia）。</li><li>貼到下面。</li></ol>
+      <div class="field"><label class="label" for="azKey">金鑰</label><input id="azKey" type="password" autocomplete="off"></div>
+      <div class="field"><label class="label" for="azReg">區域或端點網址</label><input id="azReg" autocomplete="off" autocapitalize="off" placeholder="southeastasia"></div>
+      <button class="btn small primary" id="azSave">儲存在這台裝置</button>`}</details>`;
+}
+function renderPron(){
+  const host = $("#talkBody"); if (!host) return;
+  if (!PN.q.length && !PN.done) pnStart();
+  const ww = pnWeakWords(), ws = pnWeakSounds().slice(0, 5), it = PN.q[PN.i];
+  const chips = [["mix","今日混合"],["weak","我的弱點 " + ww.length],["sent","工作句子"]].concat(Object.keys(PG).map(k => [k, PG[k].n]));
+  const head = `<div class="chips">${chips.map(([k, n]) => `<button class="chip${PN.src === k ? " on" : ""}" data-pnsrc="${k}">${esc(n)}</button>`).join("")}</div>
+    ${PG[PN.src] ? `<div class="fb"><b>${esc(PG[PN.src].n)}</b><span>${esc(PG[PN.src].tip)}</span></div>` : ""}`;
+  let body;
+  if (PN.done){
+    const f = PN.first.filter(Boolean), av = k => Math.round(avgOf(f.map(x => x[k])));
+    body = `<div class="card done"><h2>發音練習完成</h2>${f.length ? `<p class="acc">${av("a")} 分</p><p>第一次平均 ${av("a")} 分${av("b") > av("a") ? `，重唸後 <b>${av("b")}</b> 分` : ""}</p>` : ""}
+      <div class="row" style="justify-content:center"><button class="btn primary" id="pnRestart">再練一輪</button>${ww.length ? `<button class="btn" data-pnsrc="weak">練我的弱點（${ww.length}）</button>` : ""}</div></div>`;
+  } else if (!it) body = `<div class="card"><p>${PN.src === "weak" ? "目前沒有弱點字。唸到 75 分以下的字會自動收進來。" : "沒有可練的句子。"}</p></div>`;
+  else {
+    const j = pnJudge();
+    body = `<div class="card focus"><div class="row between"><span class="label">發音 · ${PN.i + 1}/${PN.q.length}${it.weak ? " · 弱點重練" : ""}</span><span class="label">${j === "azure" ? "AZURE 評分" : "GEMINI 估計"}</span></div>
+      <div class="sentence">${esc(it.t)}</div>${it.zh ? `<p class="muted">${esc(it.zh)}</p>` : ""}${it.from ? `<p class="small muted">出自：${esc(it.from)}</p>` : ""}
+      <div class="row"><button class="btn primary" data-say="${esc(it.t)}">▶ 聽示範</button><button class="btn" data-say="${esc(it.t)}" data-rate-sp="0.6">慢速</button>${PN.url ? `<button class="btn" id="pnMine">🎧 聽我的</button>` : ""}</div>
+      ${j ? `<div class="row"><button class="btn mic" data-mic="pron" ${PN.busy ? "disabled" : ""}>🎤 開始說</button><span class="small muted" id="micStat">${PN.busy ? "正在分析你的發音…" : PN.res ? "再唸一次，看分數有沒有進步" : "先聽示範，再唸一次"}</span></div>`
+        : `<div class="warnbox">${!canRec ? "這個瀏覽器不能錄音，請用 Chrome、Edge 或 Safari 開啟。" : pnGem() ? "Gemini 免費額度暫時用完，" + whenAt(gChatOff()) + " 後可以再評分。也可以先聽示範跟著唸。" : "發音評分需要 Gemini API key（免費）。請到右上角設定輸入，AI 選 Gemini。"}</div>`}
+      ${PN.err ? `<div class="warnbox">${esc(PN.err)}</div>` : ""}
+      ${PN.res && !PN.busy ? pnResult(it) : ""}
+      <div class="row"><button class="btn ${PN.res ? "primary" : ""}" id="pnNext">${PN.i + 1 < PN.q.length ? (PN.res ? "下一個 →" : "跳過") : "看結果"}</button></div></div>`;
+  }
+  const weak = ws.length || ww.length ? `<div class="card"><h3>我常錯的音</h3>
+      ${ws.length ? `<div class="list">${ws.map(([p, s]) => { const g = pnGroup(p); return `<div class="item" style="grid-template-columns:52px 1fr auto;align-items:center"><b>/${esc(p)}/</b><span class="small">${esc(PH_TIP[p] || "")}<br><span class="muted">${esc(s.ws.join("、"))}</span></span>${g ? `<button class="btn small" data-pnsrc="${g}">練習</button>` : ""}</div>`; }).join("")}</div>` : ""}
+      ${ww.length ? `<p class="small muted">待加強的字：</p><div class="pnwords">${ww.slice(0, 12).map(([w, x]) => `<button class="pnw ${pnTone(x.s)}" data-say="${esc(w)}">${esc(w)}<small>${x.s}</small></button>`).join("")}</div>` : ""}</div>` : "";
+  host.innerHTML = head + body + weak + azBox();
+}
+
 function renderTalk(){
-  const modes = [["shadow","跟讀"],["qr","快問快答"],["rp","情境對練"],["ai","AI 對話"]];
+  const modes = [["shadow","跟讀"],["pron","發音"],["qr","快問快答"],["rp","情境對練"],["ai","AI 對話"]];
   $("#v-talk").innerHTML = TK.mode === "voice"
     ? `<button class="btn small back" data-tmode="ai">← 回 AI 對話</button><div id="talkBody" style="display:flex;flex-direction:column;gap:14px"></div>`
-    : `<div class="seg s4" role="tablist">${modes.map(m => `<button class="${TK.mode === m[0] ? "on" : ""}" data-tmode="${m[0]}">${m[1]}</button>`).join("")}</div>
+    : `<div class="seg s5" role="tablist">${modes.map(m => `<button class="${TK.mode === m[0] ? "on" : ""}" data-tmode="${m[0]}">${m[1]}</button>`).join("")}</div>
        <div id="talkBody" style="display:flex;flex-direction:column;gap:14px"></div>`;
   if (TK.mode === "shadow"){ PR.mode = "shadow"; ensurePractice(); renderPractice(); }
+  else if (TK.mode === "pron") renderPron();
   else if (TK.mode === "qr") renderQR();
   else if (TK.mode === "rp") renderRP();
   else if (TK.mode === "ai") renderAI();
@@ -4029,6 +4243,8 @@ document.addEventListener("click", e => {
   if (d.gcat !== undefined){ GR.cat = d.gcat; GR.src = ""; grStart(); renderGram(); return; }
   if (d.gopt !== undefined){ if (currentView() === "review") rvAnswer(+d.gopt); else grAnswer(+d.gopt); return; }
   if (d.mdel){ S.log.mis = S.log.mis.filter(m => m.id !== d.mdel); delete S.state.gsrs[d.mdel]; (S.custom.del || (S.custom.del = {}))[d.mdel] = Date.now(); persist("log", "custom", "state"); renderReview(); toast("已刪除"); return; }
+  if (d.pnsrc){ pnStart(d.pnsrc); renderPron(); window.scrollTo(0, 0); return; }
+  if (d.pnword){ micStop(true); PN.tk++; const it = PN.q[PN.i]; PN.q.splice(PN.i + 1, 0, {t:d.pnword, zh:"", from:it.t, g:it.g}); PN.i++; PN.res = null; PN.err = ""; pnUrl(null); renderPron(); return; }
   if (d.zhretry){ ZH.fail.clear(); document.querySelectorAll("[data-zh]").forEach(e => { if (!S.state.mzh || !S.state.mzh[e.dataset.zh]) zhNeed(e.dataset.zh); }); zhPaint(); return; }
   if (d.mcat !== undefined){ NB.cat = d.mcat; NB.n = 15; renderReview(); return; }
   if (d.mst !== undefined){ NB.st = d.mst; NB.n = 15; renderReview(); return; }
@@ -4183,6 +4399,11 @@ document.addEventListener("click", e => {
     case "grNext": GR.i++; GR.res = null; GR.ans = null; if (GR.i >= GR.q.length && GR.q.length) addScore("gram", GR.src ? "今日課文法" : "文法練習", GR.right / GR.q.length * 100); renderGram(); break;
     case "grAgain": grStart(); renderGram(); break;
     case "grExit": GR.src = ""; grStart(); renderGram(); break;
+    case "pnNext": micStop(true); stopSpeech(); PN.tk++; PN.busy = false; PN.res = null; PN.err = ""; pnUrl(null); if (++PN.i >= PN.q.length) PN.done = true; renderPron(); break;
+    case "pnRestart": pnStart(); renderPron(); break;
+    case "pnMine": { stopSpeech(); const a = new Audio(PN.url); a.play().catch(() => toast("無法播放這段錄音")); break; }
+    case "azSave": { const k = $("#azKey").value.trim(), r = $("#azReg").value.trim(); if (!k || !azUrl(r)){ toast(k ? "區域格式不對，例如 southeastasia" : "請先貼上金鑰"); break; } const c = aiConf(); c.azkey = k; c.azreg = r; aiSaveConf(c); PN.azOpen = false; toast("已改用 Azure 評分"); renderPron(); break; }
+    case "azClear": { const c = aiConf(); delete c.azkey; delete c.azreg; aiSaveConf(c); toast("已改回 Gemini 評分"); renderPron(); break; }
     case "rvStart": rvStart(); renderReview(); window.scrollTo(0, 0); break;
     case "nbPlay": rvStart(null, shuffle(nbList()).slice(0, 10)); renderReview(); window.scrollTo(0, 0); break;
     case "nbMore": NB.n += 30; renderReview(); break;
