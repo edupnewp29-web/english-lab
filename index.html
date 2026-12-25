@@ -2,7 +2,16 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="English Lab">
+<meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d131e" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
 <title>WJ English Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,8 +51,8 @@ h1{font-size:1.25rem;font-weight:700}
 h2{font-size:1.1rem;font-weight:600}
 h3{font-size:.98rem;font-weight:600}
 p{margin:0}
-.wrap{max-width:var(--w);margin:0 auto;padding:16px 16px 104px}
-header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 4px;max-width:var(--w);margin:0 auto}
+.wrap{max-width:var(--w);margin:0 auto;padding:16px max(16px, env(safe-area-inset-right)) calc(104px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(14px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));max-width:var(--w);margin:0 auto}
 .brand{display:flex;flex-direction:column;gap:2px}
 .brand small{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);letter-spacing:.02em}
 .sync{font-family:var(--font-mono);font-size:.72rem;padding:4px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
@@ -1917,6 +1926,7 @@ function renderHome(){
   const lessons = S.log.lessons.slice(-20).reverse();
   const mistakes = []; lessons.forEach(l => (l.corr || []).forEach(c => { if (mistakes.length < 6) mistakes.push(c); }));
   $("#v-home").innerHTML = `
+  ${pasteCard()}
   <div class="card focus">
     <div class="row between"><h2>${greet}</h2><span class="label">${doneN}/5</span></div>
     <div class="progress"><i style="width:${doneN * 20}%"></i></div>
@@ -1938,7 +1948,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.6", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.7", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2044,6 +2054,25 @@ function usageLine(){
     ${Date.now() < ttsOffUntil ? `<span class="small muted">目前暫用手機聲音，${whenAt(ttsOffUntil)} 換回 Gemini 聲音</span>` : ""}
     <span class="small muted">Google 的額度每天台灣時間下午 ${hhmm(nextPtMidnight())} 重置；完整數字看 aistudio.google.com → Usage／Rate Limit（專案選 Default Gemini Project）。</span></div>`;
 }
+/* ---- full screen: opened from the home screen icon, without the browser's bars ----
+   On iPhone that copy has its own storage, so sync and the API key are carried over by copy and paste (a QR code would open Safari). */
+const FULL = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+let installEv = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEv = e; if (currentView() === "settings" && !document.querySelector("#v-settings input:focus, #v-settings textarea:focus")) renderSettings(); });
+function setupFromText(t){ const i = String(t || "").search(/#(gk|ck|sync)=/); if (i < 0) return false; importKeyFromHash(String(t).slice(i + 1).trim()); show(); return true; }
+async function pasteSetup(){
+  let t = ""; try { t = await navigator.clipboard.readText(); } catch(e){}
+  if (setupFromText(t)){ try { await navigator.clipboard.writeText(""); } catch(e){} return; }   /* do not leave the key on the clipboard */
+  location.hash = "#settings"; toast("沒有讀到設定。先在瀏覽器版按「複製設定」，或把它貼到同步碼欄位");
+}
+function pasteCard(){ return FULL && !syncCode() ? `<div class="card"><h3>把原本的紀錄帶過來</h3><p class="small muted">全螢幕版的資料和瀏覽器分開。先在瀏覽器版的「設定 → 雲端同步」按「📋 複製設定」，再回來按下面的按鈕。</p><button class="btn primary" id="pasteSetup">📋 貼上設定</button></div>` : ""; }
+function fullCard(){
+  if (FULL) return "";
+  return `<div class="card"><h2>全螢幕使用</h2>${installEv ? `<button class="btn primary" id="installApp">安裝成 App（全螢幕）</button>` : ""}
+    <p class="small"><b>iPhone</b>：用 Safari 開這個網頁 → 分享 → 加入主畫面。</p>
+    <p class="small"><b>電腦</b>：按 F11；或在 Edge 的選單 → 應用程式 → 將此網站安裝為應用程式。</p>
+    ${syncCode() ? `<p class="small muted">iPhone 第一次從主畫面開啟時，紀錄是空的：先按下面「📋 複製設定」，再到全螢幕版按「貼上設定」。</p>` : ""}</div>`;
+}
 let syncQr = false;
 function syncLink(){ const k = aiKey(); return APP_URL + "#sync=" + syncCode() + (k ? "&" + (aiProv() === "gemini" ? "gk" : "ck") + "=" + encodeURIComponent(k) : ""); }
 function syncCard(){
@@ -2059,6 +2088,8 @@ function syncCard(){
     <p class="small">狀態：<b>${mode === "fb" ? "已開啟" : "連線中或暫時離線（先存本機，連上後自動合併）"}</b></p>
     <p class="small muted">同步碼：<code>${esc(fmtCode(code))}</code>。這組碼就像密碼，知道的人就能看到你的練習紀錄。</p>
     <button class="btn" id="syncQrBtn">${syncQr ? "隱藏 QR code" : "📱 讓另一台加入（QR code）"}</button>
+    ${FULL ? "" : `<button class="btn" id="copySetup">📋 複製設定（給主畫面的全螢幕版）</button>
+    <p class="small muted">會複製同步碼${aiKey() ? "和 API key" : ""}，只貼到你自己的 app。</p>`}
     ${syncQr ? `<div class="fb" style="flex-direction:column;align-items:center;gap:10px">${qrSvg(syncLink())}
       <p class="small">用另一台的<b>相機</b>掃描 → 打開連結 → 按「確定」。${aiKey() ? "API key 也會一起帶過去。" : ""}</p>
       <p class="small muted">不要讓別人拍到這個 QR code。</p></div>` : ""}
@@ -2129,7 +2160,7 @@ function renderSettings(){
       <p>key 只從你的瀏覽器直接送到 api.anthropic.com，不經過其他伺服器。公用電腦不要勾「記住」。</p>
       <p>大約花費：Opus 5.5 對話 20 來回約 US$0.3–0.5；Haiku 5.5 不到 US$0.03。</p></div></details>`}
   </div>
-  ${FIREBASE_CONFIG ? syncCard() : ""}
+  ${pasteCard()}${fullCard()}${FIREBASE_CONFIG ? syncCard() : ""}
   <div class="card">
     <h2>備份與還原</h2>
     <div class="field"><label for="backupBox">把全部資料複製出來存好，或貼上備份來還原</label><textarea id="backupBox" placeholder="按「匯出」產生備份，或把之前的備份貼在這裡"></textarea></div>
@@ -4536,7 +4567,10 @@ document.addEventListener("click", e => {
     case "rvNext": micStop(true); RV.i++; RV.res = null; RV.again = null; RV.ans = ""; if (RV.i >= RV.q.length){ RV.done = true; if (RV.q.length) addScore("gram", "智慧複習", RV.right / RV.q.length * 100); } renderReview(); break;
     case "aiVoiceTry": ttsOffUntil = 0; aiSpeak("Hi WJ, nice to meet you. This is how I sound."); break;
     case "syncNew": joinSync(newSyncCode()); break;
-    case "syncJoin": joinSync(($("#syncIn") || {}).value); break;
+    case "syncJoin": { const v = ($("#syncIn") || {}).value; if (!setupFromText(v)) joinSync(v); break; }
+    case "copySetup": copyText(syncLink(), null); break;
+    case "pasteSetup": pasteSetup(); break;
+    case "installApp": if (installEv){ installEv.prompt(); installEv = null; } break;
     case "syncQrBtn": syncQr = !syncQr; renderSettings(); break;
     case "syncOff": if (confirm("這台停止同步？紀錄會留在這台，之後可以再用同步碼加入。")){ stopSync(); syncQr = false; renderSettings(); toast("這台已停止同步"); } break;
     case "qrToggle": qrOpen = !qrOpen; renderSettings(); if (qrOpen){ const q = $("#qrToggle"); if (q) q.scrollIntoView({block:"start", behavior:"smooth"}); } break;
