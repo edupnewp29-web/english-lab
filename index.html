@@ -127,6 +127,7 @@ nav.tabs a.on{color:var(--accent);font-weight:600}
 @media(max-width:480px){.brand .tagline{display:none}}
 .brand .clock .run{color:var(--accent);font-weight:600}
 nav.tabs a{position:relative}
+.zhbox{border-left:3px solid var(--accent);padding:4px 0 4px 12px;font-size:1.1rem;line-height:1.6}
 nav.tabs .cnt{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:var(--surface);font-size:.68rem;font-weight:700;line-height:18px;text-align:center}
 nav.tabs .cnt:empty{display:none}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.9rem;z-index:20;max-width:90vw;text-align:center;display:none}
@@ -1084,7 +1085,7 @@ function mergePart(p, a, b){
   if (p === "state"){
     const o = clone(a);   /* settings stay this device's own */
     const latest = (x, y) => { const m = Object.assign({}, y || {}); Object.entries(x || {}).forEach(([k, v]) => { const r = m[k]; if (!r || (v.last || 0) >= (r.last || 0)) m[k] = v; }); return m; };
-    o.srs = latest(a.srs, b.srs); o.gsrs = latest(a.gsrs, b.gsrs); o.mcat = Object.assign({}, b.mcat || {}, a.mcat || {});
+    o.srs = latest(a.srs, b.srs); o.gsrs = latest(a.gsrs, b.gsrs); o.mcat = Object.assign({}, b.mcat || {}, a.mcat || {}); o.mzh = Object.assign({}, b.mzh || {}, a.mzh || {});
     o.lv = {}; new Set([...Object.keys(a.lv || {}), ...Object.keys(b.lv || {})]).forEach(k => { const x = (a.lv || {})[k], y = (b.lv || {})[k]; o.lv[k] = !y ? x : !x ? y : (y.since || 0) > (x.since || 0) ? y : x; });
     const sa = a.streak || {}, sb = b.streak || {}; o.streak = (sb.last || "") > (sa.last || "") || (sb.last === sa.last && (sb.count || 0) > (sa.count || 0)) ? sb : sa;
     const na = a.newToday || {}, nb = b.newToday || {};
@@ -1768,7 +1769,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.1", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.2", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2202,7 +2203,7 @@ function submitAnswer(ctx, text, ms){
     RP.res.score = addScore("speak", "情境對練", st.wpm ? RP.res.cov * 70 + fluencyScore(st, Math.max(6, wordCount(t[2]) * 0.7)) * 0.3 : RP.res.cov * 100);
     logSpeak({k:"rp", id:rpScript().id + "-" + RP.turn, w:st.words, wpm:st.wpm, f:st.fill, cov:RP.res.cov}); renderRP(); }
   else if (ctx === "read"){ const it = PR.queue[PR.idx]; if (!it) return; const r = align(it.en, text); PR.read = {id:it.id, acc:r.acc, ops:r.ops}; addScore("speak", "跟讀", r.acc * 100); logSpeak({k:"read", id:it.id, acc:Math.round(r.acc*100)/100}); renderPractice(); }
-  else if (ctx === "gram"){ if (currentView() === "review") rvAnswer(text); else grAnswer(text); }
+  else if (ctx === "gram"){ if (currentView() === "review") rvAnswer(text, ms); else grAnswer(text); }
   else if (ctx === "drill") drAnswer(text);
   else if (ctx === "ai"){ const st = speechStats(text, ms); if (ms) logSpeak({k:"ai", w:st.words, wpm:st.wpm, f:st.fill}); else logSpeak({k:"ai", w:st.words}); aiSend(text); }
 }
@@ -2956,7 +2957,7 @@ function drillCard(){
   let body;
   if (D.done || !it) body = `<p><b>${D.right}/${items.length}</b> 句說對了。</p><button class="btn small" id="drRestart">再說一輪</button>`;
   else body = `<span class="label">${D.i + 1}/${items.length}</span>
-    <p class="small muted">你原本這樣說，請用正確的文法說一次：</p>
+    ${zhLine(it.r)}<p class="small muted">你原本這樣說，請用正確的文法說一次：</p>
     <div class="sentence" style="color:var(--bad);font-size:1rem">${esc(it.w)}</div>
     ${D.res ? `<div class="field"><span class="label">你說的</span><p>${esc(D.ans || "（空白）")}</p></div>
         ${!D.res.ok ? `<div class="diff">${D.res.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>` : ""}
@@ -3332,7 +3333,7 @@ function gBody(g, ans, r){
     : `<p class="small muted">這句有錯，請改成正確的句子（打字或用說的）。</p><div class="sentence">${esc(g.q)}</div>
        ${r ? `<div class="field"><span class="label">你的答案</span><p>${esc(ans || "（空白）")}</p></div>${r.best && !r.ok ? `<div class="diff">${r.best.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>` : ""}`
            : answerBox("gram", "打出正確的句子，或按麥克風用說的")}`;
-  return `<span class="label">${esc(GCATS[g.c] || "文法")}</span>${q}
+  return `<span class="label">${esc(GCATS[g.c] || "文法")}</span>${zhLine(right)}${q}
     ${r ? `<div class="fb ${r.ok ? "good" : "bad"}"><b>${r.ok ? "✓ 正確" : "✗ 正確答案"}</b><span>${esc(g.zh || "")}</span></div>
       <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="btn icon small soft" data-say="${esc(right)}" aria-label="播放">▶</button><div class="sentence" style="font-size:1rem">${esc(right)}</div></div>` : ""}`;
 }
@@ -3384,6 +3385,28 @@ function renderGram(){
 
 /* ---------- mistake bank: every correction from any exercise lands here ---------- */
 function tagOf(t){ const m = String(t).match(/\s*\[([a-z]+)\]\s*$/i); return m && GTAGS.includes(m[1].toLowerCase()) ? {text: t.slice(0, m.index).trim(), tag: m[1].toLowerCase()} : {text: String(t).replace(/\s*\[[a-z]+\]\s*$/i, "").trim(), tag: ""}; }
+/* ---------- the Chinese meaning of a sentence, shown before you say it ----------
+   Written by the AI in one batch, kept in state.mzh (synced) by the words of the sentence. */
+const ZH = {want:new Map(), timer:0, busy:false, fail:new Set()};
+function zhKey(t){ return toks(t).join(" ").slice(0, 200); }
+function zhOf(t){ return (S.state.mzh || {})[zhKey(t)] || ""; }
+function zhNeed(t){ const k = zhKey(t); if (!k || zhOf(t) || ZH.fail.has(k) || !aiKey()) return; ZH.want.set(k, t); clearTimeout(ZH.timer); ZH.timer = setTimeout(zhFetch, 60); }
+function zhInner(k){ const z = (S.state.mzh || {})[k];
+  return z ? esc(z) : !aiKey() ? `<span class="small muted">設定 API key 後會自動顯示中文</span>` : ZH.fail.has(k) ? `<span class="small muted">中文暫時拿不到（可能是免費額度用完）</span> <button class="btn small" data-zhretry="1">再試一次</button>` : `<span class="small muted">中文翻譯中…</span>`; }
+function zhLine(t){ zhNeed(t); const k = zhKey(t); return `<div class="zhbox"><span class="label">這句要表達的意思</span><div data-zh="${esc(k)}">${zhInner(k)}</div></div>`; }
+function zhPaint(){ document.querySelectorAll("[data-zh]").forEach(e => { e.innerHTML = zhInner(e.dataset.zh); }); }   /* only this line, so a draft or recording is not lost */
+async function zhFetch(){
+  if (ZH.busy || !ZH.want.size) return;
+  const todo = [...ZH.want].slice(0, 25); ZH.busy = true; let got = {};
+  try {
+    const out = await callClaude(`Translate each English sentence into natural Traditional Chinese as used in Taiwan, so that a learner knows what to say in English. Give the full meaning, in one line. Keep technical terms and abbreviations such as TCAD, mesh or FinFET in English when Taiwanese engineers do. No explanations and no other English.
+Reply with one line per item, "<number>: <Chinese>", and nothing else.`, [{role:"user", content: todo.map((x, i) => `${i + 1}. ${x[1]}`).join("\n")}], 1800);
+    out.text.split(/\r?\n/).forEach(l => { const m = l.match(/^\s*(\d+)\s*[:：.)、]\s*(.+)$/); if (m && todo[+m[1] - 1] && /[\u4e00-\u9fff]/.test(m[2])) got[todo[+m[1] - 1][0]] = m[2].trim().slice(0, 300); });
+  } catch(e){ console.warn("zh", e); }
+  todo.forEach(([k]) => { ZH.want.delete(k); if (!got[k]) ZH.fail.add(k); });
+  if (Object.keys(got).length){ const all = Object.assign(S.state.mzh || {}, got), ks = Object.keys(all); if (ks.length > 1500) ks.slice(0, ks.length - 1500).forEach(k => delete all[k]); S.state.mzh = all; persist("state"); }
+  ZH.busy = false; zhPaint(); if (ZH.want.size) zhFetch();
+}
 /* ---------- long corrections are cut into short sentences ----------
    The wrong and the right text are lined up word by word and cut at the same place in both: first at the end of a
    sentence, then before a joining word that starts a new clause. Only pieces that contain a mistake are kept. */
@@ -3412,6 +3435,7 @@ function shortPairs(w, r){
     const mid = (p[2] + p[3]) / 2;
     const c = pair.filter(x => { const [i, j] = x; if (i - p[0] < 4 || p[1] - i < 4 || j - p[2] < 4 || p[3] - j < 4 || !JOIN_W.test(KB[j])) return false;
       if (/^(far|much|many|long|that|of)$/.test(KB[j + 1] || "") && KB[j] !== "and") return false;
+      const bt = KB.lastIndexOf("between", j - 1); if (KB[j] === "and" && bt >= p[2] && !KB.slice(bt, j).includes("and")) return false;
       return KB.slice(p[2], j).some(v => VERB_W.test(v)) && KB.slice(j + 1, Math.min(j + 6, p[3])).some(v => VERB_W.test(v)) && good([p[0], i, p[2], j]) && good([i, p[1], j, p[3]]); })
       .sort((x, y) => Math.abs(x[1] - mid) - Math.abs(y[1] - mid))[0];
     return c ? clause([p[0], c[0], p[2], c[1]]).concat(clause([c[0], p[1], c[1], p[3]])) : [p];
@@ -3424,8 +3448,23 @@ function shortPairs(w, r){
   const res = out.map(p => { let a = A.slice(p[0], p[1]), b = B.slice(p[2], p[3]); if (p[2] > 0 && k(a[0]) === k(b[0]) && JOIN_W.test(k(b[0])) && k(b[1]) !== "of"){ a = a.slice(1); b = b.slice(1); } return {w: tidy(a), r: tidy(b)}; }).filter(x => same(x.w) !== same(x.r));
   return res.length ? res : [{w, r}];
 }
+/* v6.1 could cut "between A and B" at the "and": put the two halves back together */
+function mendBetween(){
+  let hit = false; const del = S.custom.del || (S.custom.del = {}), half = /\bbetween (?:the |a |an )?(?:[\w-]+ )?([\w-]+)\.$/i;
+  S.log.mis.slice().forEach(m => {
+    const x = m.id.match(/^(.*s)(\d+)$/), h = m.r.match(half); if (!x || !h || / and /i.test(h[0]) || (/[^s]s$/i.test(h[1]) || /^(them|us|two|both)$/i.test(h[1]))) return;
+    const b = S.log.mis.find(y => y.id === x[1] + (+x[2] + 1)); if (!b) return;
+    const low = t => /^(I\b|[A-Z]{2})/.test(t) ? t : t[0].toLowerCase() + t.slice(1), join = (p, q) => p.replace(/[.\s]+$/, "") + " and " + low(q), id = m.id + "j";
+    const i = S.log.mis.indexOf(m); S.log.mis = S.log.mis.filter(y => y !== m && y !== b);
+    if (!del[id]) S.log.mis.splice(i, 0, Object.assign({}, m, {id, w: join(m.w, b.w), r: join(m.r, b.r)}));
+    if (S.state.gsrs[m.id]) S.state.gsrs[id] = S.state.gsrs[m.id];
+    [m.id, b.id].forEach(k => { del[k] = Date.now(); delete S.state.gsrs[k]; }); hit = true;
+  });
+  if (hit) persist("log", "custom", "state");
+}
 /* mistakes saved before v6.1: the ids are derived from the old one, so every device makes the same pieces */
 function splitOldMistakes(){
+  mendBetween();
   let hit = false; const next = [], had = new Set(S.log.mis.map(m => m.id)), del = S.custom.del || (S.custom.del = {});
   S.log.mis.forEach(m => {
     const ps = shortPairs(m.w, m.r);
@@ -3474,20 +3513,33 @@ Reply with one line per item, "<number>: <tag>", and nothing else.`, [{role:"use
 }
 
 /* ---------- smart review: your own mistakes first, then questions in your weakest types ---------- */
-const RV = {q:[], i:0, res:null, ans:"", right:0, done:false, gen:false};
+const RV = {sc:[], again:null, q:[], i:0, res:null, ans:"", right:0, done:false, gen:false};
 function rvDue(){ const now = Date.now(); return S.log.mis.filter(m => { const s = S.state.gsrs[m.id]; return !s || s.due <= now; }); }
 function rvStart(extra, only){
-  if (only){ Object.assign(RV, {q: only.map(m => ({k:"mis", m})), i:0, res:null, ans:"", right:0, done:false}); return; }
+  if (only){ Object.assign(RV, {q: only.map(m => ({k:"mis", m})), i:0, res:null, ans:"", right:0, done:false, sc:[], again:null}); return; }
   const weak = weakCats(2), now = Date.now();
   const due = rvDue().sort((a, b) => (weak.includes(misCat(b)) - weak.includes(misCat(a))) || (a.t - b.t)).slice(0, 6).map(m => ({k:"mis", m}));
   const rank = g => { const s = S.state.gsrs[g.id]; return s && s.due > now ? 1 : 0; };
   const gq = shuffle(GRAMMAR.filter(g => weak.includes(g.c))).sort((a, b) => rank(a) - rank(b)).slice(0, due.length ? 4 : 8).map(g => ({k:"g", g}));
-  Object.assign(RV, {q: shuffle(due).concat(gq, (extra || []).map(g => ({k:"g", g}))), i:0, res:null, ans:"", right:0, done:false});
+  Object.assign(RV, {q: shuffle(due).concat(gq, (extra || []).map(g => ({k:"g", g}))), i:0, res:null, ans:"", right:0, done:false, sc:[], again:null});
 }
 /* repeating the wrong sentence is never right, however close it is to the correct one */
 function sameWords(a, b){ return toks(a).join(" ") === toks(b).join(" "); }
-function rvAnswer(val){
-  const it = RV.q[RV.i]; if (!it || RV.res) return;
+/* the sentence to say, and how close an answer is to it (0-100); repeating the mistake gets 50 at most */
+function rvTarget(it){ return it.k === "mis" ? it.m.r : gAnswers(it.g)[0]; }
+function rvScore(it, text){
+  const refs = it.k === "mis" ? [it.m.r] : gAnswers(it.g), wrong = it.k === "mis" ? it.m.w : it.g.t === "fix" ? it.g.q : "";
+  const best = refs.map(x => align(x, text)).sort((a, b) => b.acc - a.acc)[0], copy = !!wrong && sameWords(text, wrong);
+  return {s: Math.round(Math.min(best.acc, copy ? 0.5 : 1) * 100), ops: best.ops, text};
+}
+function rvAnswer(val, ms){
+  const it = RV.q[RV.i]; if (!it) return;
+  if (RV.res){   /* saying it again: scored, but the review schedule keeps the first answer */
+    const A = RV.again, text = String(val || "").trim(); if (!A || !A.open || !text) return;
+    const t = rvScore(it, text); A.tries.push(t); A.open = false; A.show = false; RV.sc[RV.i].best = Math.max(RV.sc[RV.i].best, t.s);
+    if (ms) logSpeak({k:"read", id: it.k === "mis" ? it.m.id : it.g.id, acc: t.s / 100});
+    renderReview(); return;
+  }
   let ok;
   if (it.k === "mis"){
     const typed = String(val || "").trim(), r = align(it.m.r, typed);
@@ -3497,6 +3549,9 @@ function rvAnswer(val){
     if (!String(it.g.id).startsWith("tmp")) gMark(it.g.id, ok);
     if (!ok) addMistake("智慧複習", it.g.t === "mc" ? gFill(it.g.q, it.g.o[+val]) : (String(val || "").trim() || it.g.q), gAnswers(it.g)[0], it.g.c, it.g.zh);
   }
+  const mc = it.k === "g" && it.g.t === "mc", s0 = mc ? (ok ? 100 : 0) : rvScore(it, String(val || "")).s;
+  RV.sc[RV.i] = {first: s0, best: s0}; RV.again = {open:false, show:false, tries:[]};
+  if (ms) logSpeak({k:"read", id: it.k === "mis" ? it.m.id : it.g.id, acc: s0 / 100});
   RV.ans = val; if (ok) RV.right++; renderReview();
 }
 /* new questions written by the AI around your own wrong sentences */
@@ -3551,7 +3606,7 @@ function renderReview(){
   host.classList.toggle("two", (!RV.q.length || RV.done) && total > 0);
   if (!RV.q.length || RV.done){
     const top = weak.length ? mistakeCount(weak[0]) : 1, learned = S.log.mis.filter(m => misState(m) === "done").length;
-    host.innerHTML = `${RV.done ? `<div class="card done"><h2>複習完成</h2><p class="acc">${RV.right}/${RV.q.length}</p><p class="small muted">答對的會隔更久再出現，答錯的 10 分鐘後就能再練。</p></div>` : ""}
+    host.innerHTML = `${RV.done ? `<div class="card done"><h2>複習完成</h2><p class="acc">${RV.right}/${RV.q.length}</p>${rvSum()}<p class="small muted">答對的會隔更久再出現，答錯的 10 分鐘後就能再練。</p></div>` : ""}
       <div class="card focus"><h2>智慧複習</h2>
         ${total ? `<div class="stats-line"><div><b>${due}</b><span>待複習</span></div><div><b>${total - due - learned > 0 ? total - due - learned : 0}</b><span>複習中</span></div><div><b>${learned}</b><span>已學會</span></div></div>` : ""}
         <p class="small muted">${total ? "先重做你說錯、寫錯的句子，再練最弱的文法。答對的隔越久才出現，答錯的很快再考。" : "還沒有收集到錯誤。AI 對話、即時對話、寫作批改、中翻英、文法練習裡被更正的句子，會自動記到這裡。"}</p>
@@ -3564,18 +3619,36 @@ function renderReview(){
     return;
   }
   const it = RV.q[RV.i], r = RV.res;
+  RV.q.slice(RV.i).forEach(x => zhNeed(rvTarget(x)));   /* the whole session in one request */
   let body;
   if (it.k === "mis"){
     const m = it.m;
     body = `<span class="label">${esc(m.src)} · ${esc(m.d.slice(5))}${misCat(m) ? " · " + esc(GCATS[misCat(m)]) : ""}</span>
-      <p class="small muted">你曾經這樣寫／說，請改成正確的句子：</p><div class="sentence">${esc(m.w)}</div>
+      ${zhLine(m.r)}<p class="small muted">你曾經這樣寫／說，請改成正確的句子：</p><div class="sentence">${esc(m.w)}</div>
       ${r ? `<div class="field"><span class="label">你的答案</span><p>${esc(RV.ans || "（空白）")}</p></div>${!r.ok ? `<div class="diff">${r.best.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>` : ""}
-          <div class="fb ${r.ok ? "good" : "bad"}"><b>${r.ok ? "✓ 正確" : "正確說法"}</b>${m.zh ? `<span>${esc(m.zh)}</span>` : ""}</div>
+          <div class="fb ${r.ok ? "good" : "bad"}"><b>${RV.sc[RV.i].first} 分 · ${r.ok ? "✓ 正確" : "正確說法如下"}</b>${m.zh ? `<span>${esc(m.zh)}</span>` : ""}</div>
           <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="btn icon small soft" data-say="${esc(m.r)}" aria-label="播放">▶</button><div class="sentence" style="font-size:1rem">${esc(m.r)}</div></div>`
         : answerBox("gram", "打出正確的句子，或按麥克風用說的")}`;
   } else body = gBody(it.g, RV.ans, r);
+  /* while saying it again, the answer above is put away */
+  if (r && RV.again.open) body = `${zhLine(rvTarget(it))}${it.k === "mis" || it.g.t === "fix" ? `<p class="small muted">原本的錯句：</p><div class="sentence" style="font-size:1rem">${esc(it.k === "mis" ? it.m.w : it.g.q)}</div>` : ""}${rvAgain(it)}`;
+  else if (r) body += rvAgain(it);
   host.innerHTML = `<div class="card focus"><div class="row between"><span class="label">智慧複習 · ${RV.i + 1}/${RV.q.length}</span><button class="btn small" id="rvQuit">結束</button></div>
-    ${body}${r ? `<button class="btn primary" id="rvNext">${RV.i + 1 < RV.q.length ? "下一題 →" : "看結果"}</button>` : ""}</div>`;
+    ${body}${r ? `<button class="btn primary" id="rvNext">${RV.i + 1 < RV.q.length ? "下一題 →" : "看結果"}</button>${it.k === "mis" ? `<button class="btn small" id="rvDel">這題不通順，刪掉</button>` : ""}` : ""}</div>`;
+}
+function rvSum(){ const a = RV.sc.filter(Boolean); if (!a.length) return ""; const avg = k => Math.round(a.reduce((t, x) => t + x[k], 0) / a.length);
+  return `<p>第一次平均 <b>${avg("first")}</b> 分${avg("best") > avg("first") ? `，重說後 <b>${avg("best")}</b> 分` : ""}</p>`; }
+/* after the first answer: say the correct sentence again, as often as you like, with a score each time */
+function rvAgain(it){
+  const A = RV.again, target = rvTarget(it), last = A.tries[A.tries.length - 1], tone = x => x >= 85 ? "good" : "bad";
+  if (A.open) return `<div class="field"><span class="label">🎤 再說一次正確的句子</span></div>
+    ${A.show ? `<div class="sentence" style="font-size:1rem">${esc(target)}</div>` : `<p class="small muted">先不看答案試試看。</p>`}
+    <div class="row"><button class="btn small soft" data-say="${esc(target)}">▶ 聽</button>${A.show ? "" : `<button class="btn small" id="rvPeek">看句子</button>`}</div>
+    ${answerBox("gram", "按麥克風說，或打字")}`;
+  return `${last ? `<div class="field"><span class="label">第 ${A.tries.length} 次重說</span><p>${esc(last.text)}</p></div>
+      ${last.s < 100 ? `<div class="diff">${last.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>` : ""}
+      <div class="fb ${tone(last.s)}"><b>${last.s} 分</b><span>${last.s >= 85 ? "說對了！" : "再試一次，注意有底線的字。"}${A.tries.length > 1 ? ` 每次分數：${A.tries.map(t => t.s).join(" → ")}` : ""}</span></div>` : ""}
+    <button class="btn soft" id="rvAgain">🎤 ${last ? "再說一次" : "用說的再練一次"}</button>`;
 }
 function smartCard(){
   if (!S.log.mis.length) return "";
@@ -3956,6 +4029,7 @@ document.addEventListener("click", e => {
   if (d.gcat !== undefined){ GR.cat = d.gcat; GR.src = ""; grStart(); renderGram(); return; }
   if (d.gopt !== undefined){ if (currentView() === "review") rvAnswer(+d.gopt); else grAnswer(+d.gopt); return; }
   if (d.mdel){ S.log.mis = S.log.mis.filter(m => m.id !== d.mdel); delete S.state.gsrs[d.mdel]; (S.custom.del || (S.custom.del = {}))[d.mdel] = Date.now(); persist("log", "custom", "state"); renderReview(); toast("已刪除"); return; }
+  if (d.zhretry){ ZH.fail.clear(); document.querySelectorAll("[data-zh]").forEach(e => { if (!S.state.mzh || !S.state.mzh[e.dataset.zh]) zhNeed(e.dataset.zh); }); zhPaint(); return; }
   if (d.mcat !== undefined){ NB.cat = d.mcat; NB.n = 15; renderReview(); return; }
   if (d.mst !== undefined){ NB.st = d.mst; NB.n = 15; renderReview(); return; }
   if (d.mone){ const m = S.log.mis.find(x => x.id === d.mone); if (m){ rvStart(null, [m]); renderReview(); window.scrollTo(0, 0); } return; }
@@ -4114,7 +4188,11 @@ document.addEventListener("click", e => {
     case "nbMore": NB.n += 30; renderReview(); break;
     case "rvGen": rvGen(); break;
     case "rvQuit": RV.q = []; RV.done = false; renderReview(); break;
-    case "rvNext": RV.i++; RV.res = null; RV.ans = ""; if (RV.i >= RV.q.length){ RV.done = true; if (RV.q.length) addScore("gram", "智慧複習", RV.right / RV.q.length * 100); } renderReview(); break;
+    case "rvAgain": micStop(true); RV.again.open = true; RV.again.show = RV.q[RV.i].k === "g" && RV.q[RV.i].g.t === "mc"; renderReview(); break;
+    case "rvPeek": { const v = $("#ansText") ? $("#ansText").value : ""; micStop(true); RV.again.show = true; renderReview(); $("#ansText").value = v; break; }
+    case "rvDel": { const it = RV.q[RV.i], id = it.m.id; micStop(true); S.log.mis = S.log.mis.filter(m => m.id !== id); delete S.state.gsrs[id]; (S.custom.del || (S.custom.del = {}))[id] = Date.now(); persist("log", "custom", "state");
+      if (RV.res && RV.res.ok) RV.right--; RV.q.splice(RV.i, 1); RV.sc.splice(RV.i, 1); RV.res = null; RV.ans = ""; RV.again = null; if (RV.i >= RV.q.length && RV.q.length) RV.done = true; toast("已刪除"); renderReview(); break; }
+    case "rvNext": micStop(true); RV.i++; RV.res = null; RV.again = null; RV.ans = ""; if (RV.i >= RV.q.length){ RV.done = true; if (RV.q.length) addScore("gram", "智慧複習", RV.right / RV.q.length * 100); } renderReview(); break;
     case "aiVoiceTry": ttsOffUntil = 0; aiSpeak("Hi WJ, nice to meet you. This is how I sound."); break;
     case "syncNew": joinSync(newSyncCode()); break;
     case "syncJoin": joinSync(($("#syncIn") || {}).value); break;
