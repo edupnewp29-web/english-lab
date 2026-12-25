@@ -119,10 +119,16 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);borde
 .check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
 .check input{width:20px;height:20px;margin-top:3px;flex:0 0 auto}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:10}
-nav.tabs .in{display:grid;grid-template-columns:repeat(6,1fr);max-width:640px;width:100%}
+nav.tabs .in{display:grid;grid-template-columns:repeat(7,1fr);max-width:640px;width:100%}
 nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 10px;text-decoration:none;color:var(--muted);font-size:.74rem;min-height:56px;justify-content:center}
 nav.tabs a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.tabs a.on{color:var(--accent);font-weight:600}
+.brand .clock{display:flex;flex-wrap:wrap;gap:2px 12px;font-variant-numeric:tabular-nums}
+@media(max-width:480px){.brand .tagline{display:none}}
+.brand .clock .run{color:var(--accent);font-weight:600}
+nav.tabs a{position:relative}
+nav.tabs .cnt{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:var(--surface);font-size:.68rem;font-weight:700;line-height:18px;text-align:center}
+nav.tabs .cnt:empty{display:none}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.9rem;z-index:20;max-width:90vw;text-align:center;display:none}
 .toast.on{display:block}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
@@ -194,7 +200,8 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
 </head>
 <body>
 <header class="top">
-  <div class="brand"><h1>WJ English Lab</h1><small>LISTEN · SPEAK · READ · WRITE · <span id="appVer"></span></small></div>
+  <div class="brand"><h1>WJ English Lab</h1><small><span class="tagline">LISTEN · SPEAK · READ · WRITE · </span><span id="appVer"></span></small>
+    <small class="clock"><span id="nowTxt"></span><span id="useTxt" title="今天的使用時間：有操作、播放語音或錄音時才會計時"></span></small></div>
   <div class="row" style="flex-wrap:nowrap"><span class="sync" id="sync">本機模式</span><a class="btn icon small" href="#settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
 </header>
 
@@ -207,6 +214,7 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
   <section class="view" id="v-bank" data-view="bank"></section>
   <section class="view" id="v-settings" data-view="settings"></section>
   <section class="view" id="v-scores" data-view="scores"></section>
+  <section class="view" id="v-review" data-view="review"></section>
   <section class="view" id="v-daily" data-view="daily"></section>
 </main>
 
@@ -216,6 +224,7 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
   <a href="#talk" data-tab="talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>口說</a>
   <a href="#read" data-tab="read"><svg viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3z"/><path d="M21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z"/></svg>閱讀</a>
   <a href="#write" data-tab="write"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>寫作</a>
+  <a href="#review" data-tab="review"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 2.5 5.8"/><path d="M4 20v-5h5"/><path d="M12 8v4l3 2"/></svg>複習<span class="cnt" id="rvCnt"></span></a>
   <a href="#bank" data-tab="bank"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>字庫</a>
 </div></nav>
 <div class="sheet" id="sheet" role="dialog" aria-live="polite"></div>
@@ -1092,7 +1101,7 @@ function partApply(p, v){
   if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); S.state.lv = Object.assign(defaults().state.lv, S.state.lv || {}); }
   else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || [], scripts: v.scripts || [], listens: v.listens || []};
   else if (p === "write") S.log.write = v.w || [];
-  else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], mis: v.mis || [], done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
+  else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], mis: (v.mis || []).filter(m => !(S.custom.del || {})[m.id]), done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
 }
 /* ---- Firebase ---- */
 let FB = null, fbUnsubs = [], fbLast = {};
@@ -1484,7 +1493,7 @@ async function recTranscribe(blob, ms, ctx, onDone, tk){
     const audio = await makeAudioPart(blob);
     const out = await callGemini(STT_SYS, [{role:"user", content:"Transcribe this recording.", audio}], 400);
     REC.busy = false;
-    if (tk !== REC.tk || !["talk","listen","write"].includes(currentView())) return;   /* a newer recording started, or the page changed */
+    if (tk !== REC.tk || !["talk","listen","write","review"].includes(currentView())) return;   /* a newer recording started, or the page changed */
     const text = out.text.replace(/^["“]|["”]$/g, "").trim();
     if (st()) st().textContent = "";
     if (ta() && text) ta().value = text;
@@ -1668,7 +1677,7 @@ function align(target, input){
 }
 
 /* ================= ROUTING ================= */
-const VIEWS = ["home","listen","talk","read","write","bank","settings","scores","daily"];
+const VIEWS = ["home","listen","talk","read","write","bank","settings","scores","daily","review"];
 /* old links keep working */
 const ALIAS = {practice:["listen"], vocab:["bank"], lesson:["talk"]};
 function currentView(){ const h = (location.hash || "").replace("#",""); if (ALIAS[h]) return ALIAS[h][0]; return VIEWS.includes(h) ? h : "home"; }
@@ -1682,7 +1691,7 @@ function show(){
   if (v !== "settings"){ qrOpen = false; syncQr = false; }   /* never leave a QR with secrets on screen */
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.dataset.view === v));
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === v));
-  stopSpeech(); micStop(true); closeSheet(); if (v !== "talk") liveLeave();
+  stopSpeech(); micStop(true); closeSheet(); if (v !== "talk") liveLeave(); rvBadge();
   if (v === "home") renderHome();
   if (v === "listen") renderListen();
   if (v === "talk") renderTalk();
@@ -1691,6 +1700,7 @@ function show(){
   if (v === "bank") renderBankPage();
   if (v === "settings") renderSettings();
   if (v === "scores") renderScores();
+  if (v === "review") renderReview();
   if (v === "daily") renderDaily();
   window.scrollTo(0,0);
 }
@@ -1741,7 +1751,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v5.8", APP_DATE = "2026-12-25";
+const APP_VERSION = "v5.9", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2175,7 +2185,7 @@ function submitAnswer(ctx, text, ms){
     RP.res.score = addScore("speak", "情境對練", st.wpm ? RP.res.cov * 70 + fluencyScore(st, Math.max(6, wordCount(t[2]) * 0.7)) * 0.3 : RP.res.cov * 100);
     logSpeak({k:"rp", id:rpScript().id + "-" + RP.turn, w:st.words, wpm:st.wpm, f:st.fill, cov:RP.res.cov}); renderRP(); }
   else if (ctx === "read"){ const it = PR.queue[PR.idx]; if (!it) return; const r = align(it.en, text); PR.read = {id:it.id, acc:r.acc, ops:r.ops}; addScore("speak", "跟讀", r.acc * 100); logSpeak({k:"read", id:it.id, acc:Math.round(r.acc*100)/100}); renderPractice(); }
-  else if (ctx === "gram"){ if (WR.mode === "review") rvAnswer(text); else grAnswer(text); }
+  else if (ctx === "gram"){ if (currentView() === "review") rvAnswer(text); else grAnswer(text); }
   else if (ctx === "drill") drAnswer(text);
   else if (ctx === "ai"){ const st = speechStats(text, ms); if (ms) logSpeak({k:"ai", w:st.words, wpm:st.wpm, f:st.fill}); else logSpeak({k:"ai", w:st.words}); aiSend(text); }
 }
@@ -3294,7 +3304,7 @@ function gCheck(g, ans){
 /* review schedule for grammar questions and mistakes lives in state.gsrs (separate from the sentence SRS) */
 function gMark(id, ok){
   const s = S.state.gsrs[id], ns = nextState(s, ok ? 2 : 0);
-  S.state.gsrs[id] = {b:ns.b, due:ns.due, n:(s ? s.n : 0) + 1, last:Date.now()}; persist("state");
+  S.state.gsrs[id] = {b:ns.b, due:ns.due, n:(s ? s.n : 0) + 1, last:Date.now()}; if (s && s.rep) S.state.gsrs[id].rep = s.rep; persist("state");
 }
 /* shared question body for grammar practice and smart review */
 function gBody(g, ans, r){
@@ -3359,7 +3369,10 @@ function renderGram(){
 function tagOf(t){ const m = String(t).match(/\s*\[([a-z]+)\]\s*$/i); return m && GTAGS.includes(m[1].toLowerCase()) ? {text: t.slice(0, m.index).trim(), tag: m[1].toLowerCase()} : {text: String(t).replace(/\s*\[[a-z]+\]\s*$/i, "").trim(), tag: ""}; }
 function addMistake(src, w, r, c, zh){
   w = String(w || "").trim(); r = String(r || "").trim();
-  if (!w || !r || normText(w) === normText(r) || S.log.mis.some(m => normText(m.w) === normText(w))) return;
+  const same = t => toks(t).join(" "), kw = same(w);   /* ignores punctuation, capitals and equivalent spellings */
+  if (!w || !r || kw === same(r)) return;
+  const old = S.log.mis.find(m => same(m.w) === kw);
+  if (old){ const s = S.state.gsrs[old.id] || {}; S.state.gsrs[old.id] = {b: 0, due: Date.now(), n: s.n || 0, rep: (s.rep || 0) + 1, last: Date.now()}; persist("state"); return; }
   S.log.mis.push({id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: Date.now(), d: today(), src, w: w.slice(0, 300), r: r.slice(0, 300), c: GTAGS.includes(c) ? c : "", zh: zh ? String(zh).slice(0, 160) : ""});
   if (S.log.mis.length > 800) S.log.mis = S.log.mis.slice(-800);
   persist("log");
@@ -3379,7 +3392,7 @@ async function classifyMistakes(){
 Reply with one line per item, "<number>: <tag>", and nothing else.`, [{role:"user", content: todo.map((m, i) => `${i + 1}. wrong: ${m.w} | right: ${m.r}`).join("\n")}], 600);
     out.text.split(/\r?\n/).forEach(l => { const mm = l.match(/^\s*(\d+)\s*[:.)\-]\s*([a-z]+)/i); if (mm){ const m = todo[+mm[1] - 1], tag = mm[2].toLowerCase(); if (m && GTAGS.includes(tag)) S.state.mcat[m.id] = tag; } });
     persist("state");
-    if (currentView() === "write" && WR.mode === "review" && !RV.q.length) renderReview();
+    if (currentView() === "review" && !RV.q.length) renderReview();
     if (currentView() === "home") renderHome();
   } catch(e){ console.warn("classify", e); }
 }
@@ -3387,7 +3400,8 @@ Reply with one line per item, "<number>: <tag>", and nothing else.`, [{role:"use
 /* ---------- smart review: your own mistakes first, then questions in your weakest types ---------- */
 const RV = {q:[], i:0, res:null, ans:"", right:0, done:false, gen:false};
 function rvDue(){ const now = Date.now(); return S.log.mis.filter(m => { const s = S.state.gsrs[m.id]; return !s || s.due <= now; }); }
-function rvStart(extra){
+function rvStart(extra, only){
+  if (only){ Object.assign(RV, {q: only.map(m => ({k:"mis", m})), i:0, res:null, ans:"", right:0, done:false}); return; }
   const weak = weakCats(2), now = Date.now();
   const due = rvDue().sort((a, b) => (weak.includes(misCat(b)) - weak.includes(misCat(a))) || (a.t - b.t)).slice(0, 6).map(m => ({k:"mis", m}));
   const rank = g => { const s = S.state.gsrs[g.id]; return s && s.due > now ? 1 : 0; };
@@ -3428,27 +3442,45 @@ FIX | <tag> | <a sentence containing one typical mistake> | <the corrected sente
     rvStart(items.map((x, i) => Object.assign({id:"tmpai" + i}, x, {c: GTAGS.includes(x.c) ? x.c : "other"})));
     RV.q = RV.q.filter(x => x.k === "g" && String(x.g.id).startsWith("tmpai")).concat(RV.q.filter(x => !(x.k === "g" && String(x.g.id).startsWith("tmpai"))).slice(0, 4));
   } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
-  RV.gen = false; if (currentView() === "write" && WR.mode === "review") renderReview();
+  RV.gen = false; if (currentView() === "review") renderReview();
+}
+/* the notebook: every recorded mistake with its review status */
+const NB = {cat:"all", st:"all", n:15};
+const NB_ST = {due:"待複習", learn:"複習中", done:"已學會"};
+function misState(m){ const g = S.state.gsrs[m.id]; return !g || g.due <= Date.now() ? "due" : g.b >= 4 ? "done" : "learn"; }
+function nbList(){ return S.log.mis.filter(m => (NB.cat === "all" || (misCat(m) || "none") === NB.cat) && (NB.st === "all" || misState(m) === NB.st)).sort((a, b) => b.t - a.t); }
+function rvBadge(){ const el = document.getElementById("rvCnt"); if (el){ const n = rvDue().length; el.textContent = n ? (n > 99 ? "99+" : n) : ""; } }
+function notebook(){
+  const all = S.log.mis; if (!all.length) return "";
+  const cats = {}; all.forEach(m => { const c = misCat(m) || "none"; cats[c] = (cats[c] || 0) + 1; });
+  const list = nbList(), show = list.slice(0, NB.n);
+  return `<div class="card"><div class="row between"><h3>📒 我的錯題本</h3><span class="small muted">共 ${all.length} 句</span></div>
+    <div class="chips" style="flex-wrap:wrap">${[["all", "全部"]].concat(Object.entries(NB_ST)).map(([k, v]) => `<button class="chip${NB.st === k ? " on" : ""}" data-mst="${k}">${v} ${k === "all" ? all.length : all.filter(m => misState(m) === k).length}</button>`).join("")}</div>
+    <div class="chips" style="flex-wrap:wrap">${[["all", "所有類型"]].concat(Object.keys(cats).sort((a, b) => cats[b] - cats[a]).map(k => [k, (GCATS[k] || "未分類") + " " + cats[k]])).map(([k, v]) => `<button class="chip${NB.cat === k ? " on" : ""}" data-mcat="${k}">${esc(v)}</button>`).join("")}</div>
+    ${list.length ? `<button class="btn soft" id="nbPlay">再練這些錯題（${Math.min(10, list.length)} 句）</button>` : `<p class="small muted">這個分類沒有錯題。</p>`}
+    <div class="list">${show.map(m => { const st = misState(m), g = S.state.gsrs[m.id];
+      return `<div class="item" style="grid-template-columns:1fr"><div>
+        <div style="line-height:1.7">${fixDiff(m.w, m.r)}</div>
+        <div class="small muted">${esc(m.src)} · ${esc(m.d.slice(5))}${misCat(m) ? " · " + esc(GCATS[misCat(m)]) : ""} · ${NB_ST[st]}${g && g.n ? `（練過 ${g.n} 次）` : ""}${g && g.rep ? ` · <span style="color:var(--bad)">又犯 ${g.rep} 次</span>` : ""}</div>
+        <div class="row" style="margin-top:6px"><button class="btn small soft" data-say="${esc(m.r)}">▶ 聽</button><button class="btn small" data-mone="${esc(m.id)}">再練一次</button><button class="btn small" data-mdel="${esc(m.id)}" aria-label="刪除這筆">刪除</button></div></div></div>`; }).join("")}</div>
+    ${list.length > show.length ? `<button class="btn small" id="nbMore">顯示更多（還有 ${list.length - show.length} 句）</button>` : ""}</div>`;
 }
 function renderReview(){
-  const host = $("#wrBody"); if (!host) return;
-  classifyMistakes();
+  const host = $("#v-review"); if (!host) return;
+  classifyMistakes(); rvBadge();
   const total = S.log.mis.length, due = rvDue().length, weak = weakCats(5), unc = S.log.mis.filter(m => !misCat(m)).length;
   if (!RV.q.length || RV.done){
-    const top = weak.length ? mistakeCount(weak[0]) : 1;
-    host.innerHTML = `<p class="small muted">用你自己犯過的錯出題：先重做錯過的句子，再練最弱的文法類別。答對的會隔越久才出現，答錯的很快會再考。</p>
-      ${RV.done ? `<div class="card done"><h2>複習完成</h2><p class="acc">${RV.right}/${RV.q.length}</p></div>` : ""}
-      <div class="card"><div class="row between"><h3>我的弱點</h3><span class="small muted">最近 90 天 · 共 ${total} 個錯誤</span></div>
-        ${weak.length ? `<div class="list">${weak.map(k => `<div class="item" style="grid-template-columns:112px 1fr 36px;align-items:center;padding:6px 0"><span class="small">${esc(GCATS[k])}</span><div class="progress"><i style="width:${Math.round(mistakeCount(k) / top * 100)}%"></i></div><span class="small" style="text-align:right">${mistakeCount(k)}</span></div>`).join("")}</div>`
-          : `<p class="small muted">${total ? "錯誤還沒分類。" : "還沒有收集到錯誤。AI 對話、寫作批改、中翻英、文法練習裡被更正的句子會自動收進來。"}</p>`}
-        ${unc ? `<p class="small muted">${unc} 個還沒分類${aiKey() ? "，AI 正在分類…" : "（設定 API key 後會自動分類）"}</p>` : ""}</div>
-      <div class="card"><p>${due ? `有 <b>${due}</b> 個錯誤句子該複習了` : "目前沒有到期的錯誤句子"}${weak.length ? `；最弱：${weak.slice(0, 2).map(k => GCATS[k]).join("、")}` : ""}</p>
-        <button class="btn primary" id="rvStart" ${!due && !weak.length ? "disabled" : ""}>開始智慧複習（約 5–10 分鐘）</button>
-        ${aiKey() && weak.length ? `<button class="btn" id="rvGen" ${RV.gen ? "disabled" : ""}>${RV.gen ? "AI 出題中…" : "請 AI 針對我的弱點出 6 題新題"}</button>` : ""}</div>
-      ${total ? `<details class="card"><summary>錯誤清單（最近 30 個）</summary><div class="list">${S.log.mis.slice(-30).reverse().map(m => `<div class="item" style="grid-template-columns:1fr auto">
-          <div><div class="small" style="color:var(--bad);text-decoration:line-through">${esc(m.w)}</div><div class="en">${esc(m.r)}</div>
-          <div class="small muted">${esc(m.src)} · ${esc(m.d.slice(5))}${misCat(m) ? " · " + esc(GCATS[misCat(m)]) : ""}</div></div>
-          <button class="btn small" data-mdel="${esc(m.id)}" aria-label="刪除這筆">✕</button></div>`).join("")}</div></details>` : ""}`;
+    const top = weak.length ? mistakeCount(weak[0]) : 1, learned = S.log.mis.filter(m => misState(m) === "done").length;
+    host.innerHTML = `${RV.done ? `<div class="card done"><h2>複習完成</h2><p class="acc">${RV.right}/${RV.q.length}</p><p class="small muted">答對的會隔更久再出現，答錯的 10 分鐘後就能再練。</p></div>` : ""}
+      <div class="card focus"><h2>智慧複習</h2>
+        ${total ? `<div class="stats-line"><div><b>${due}</b><span>待複習</span></div><div><b>${total - due - learned > 0 ? total - due - learned : 0}</b><span>複習中</span></div><div><b>${learned}</b><span>已學會</span></div></div>` : ""}
+        <p class="small muted">${total ? "先重做你說錯、寫錯的句子，再練最弱的文法。答對的隔越久才出現，答錯的很快再考。" : "還沒有收集到錯誤。AI 對話、即時對話、寫作批改、中翻英、文法練習裡被更正的句子，會自動記到這裡。"}</p>
+        <button class="btn primary" id="rvStart" ${!due && !weak.length ? "disabled" : ""}>開始複習（約 5–10 分鐘）</button>
+        ${aiKey() && weak.length ? `<button class="btn" id="rvGen" ${RV.gen ? "disabled" : ""}>${RV.gen ? "AI 出題中…" : "✨ 針對我的弱點出 6 題新題"}</button>` : ""}</div>
+      ${total ? `<div class="card"><div class="row between"><h3>我的弱點</h3><span class="small muted">最近 90 天</span></div>
+        ${weak.length ? `<div class="list">${weak.map(k => `<div class="item" style="grid-template-columns:112px 1fr 36px;align-items:center;padding:6px 0"><span class="small">${esc(GCATS[k])}</span><div class="progress"><i style="width:${Math.round(mistakeCount(k) / top * 100)}%"></i></div><span class="small" style="text-align:right">${mistakeCount(k)}</span></div>`).join("")}</div>` : `<p class="small muted">錯誤還沒分類。</p>`}
+        ${unc ? `<p class="small muted">${unc} 個還沒分類${aiKey() ? "，AI 正在分類…" : "（設定 API key 後會自動分類）"}</p>` : ""}</div>` : ""}
+      ${notebook()}`;
     return;
   }
   const it = RV.q[RV.i], r = RV.res;
@@ -3468,7 +3500,7 @@ function renderReview(){
 function smartCard(){
   if (!S.log.mis.length) return "";
   const due = rvDue().length, weak = weakCats(2);
-  return `<div class="card"><div class="row between"><h3>智慧複習</h3><a class="small" href="#write" data-go="write" data-sub="review">開始 ›</a></div>
+  return `<div class="card"><div class="row between"><h3>智慧複習</h3><a class="small" href="#review">開始 ›</a></div>
     <p class="small">${due ? `<b>${due}</b> 個錯誤句子待複習` : "錯誤句子都複習過了"}${weak.length ? ` · 最弱：${weak.map(k => GCATS[k]).join("、")}` : ""}</p></div>`;
 }
 
@@ -3559,9 +3591,9 @@ function lessonGo(k){
 /* ================= WRITING ================= */
 const WR = {mode:"tr", tq:[], ti:0, tchk:false, tres:null, tscore:[], hint:false, task:null, text:{}, fb:{}, busy:false, showA:false};
 function renderWrite(){
-  $("#v-write").innerHTML = `<div class="seg">${[["tr","中翻英"],["task","寫作任務"],["gram","文法"],["review","智慧複習"]].map(([k, v]) => `<button class="${WR.mode === k ? "on" : ""}" data-wmode="${k}">${v}</button>`).join("")}</div>
+  $("#v-write").innerHTML = `<div class="seg">${[["tr","中翻英"],["task","寫作任務"],["gram","文法"]].map(([k, v]) => `<button class="${WR.mode === k ? "on" : ""}" data-wmode="${k}">${v}</button>`).join("")}</div>
     <div id="wrBody" style="display:flex;flex-direction:column;gap:14px"></div>`;
-  if (WR.mode === "tr") renderTR(); else if (WR.mode === "gram") renderGram(); else if (WR.mode === "review") renderReview(); else renderTask();
+  if (WR.mode === "tr") renderTR(); else if (WR.mode === "gram") renderGram(); else renderTask();
 }
 /* 中翻英: translate phrases from the bank, compared word by word */
 /* sentence length follows the writing level */
@@ -3842,8 +3874,11 @@ document.addEventListener("click", e => {
   /* ---- writing ---- */
   if (d.wmode){ WR.mode = d.wmode; stopSpeech(); micStop(true); renderWrite(); return; }
   if (d.gcat !== undefined){ GR.cat = d.gcat; GR.src = ""; grStart(); renderGram(); return; }
-  if (d.gopt !== undefined){ if (WR.mode === "review") rvAnswer(+d.gopt); else grAnswer(+d.gopt); return; }
-  if (d.mdel){ S.log.mis = S.log.mis.filter(m => m.id !== d.mdel); persist("log"); renderReview(); toast("已刪除"); return; }
+  if (d.gopt !== undefined){ if (currentView() === "review") rvAnswer(+d.gopt); else grAnswer(+d.gopt); return; }
+  if (d.mdel){ S.log.mis = S.log.mis.filter(m => m.id !== d.mdel); delete S.state.gsrs[d.mdel]; (S.custom.del || (S.custom.del = {}))[d.mdel] = Date.now(); persist("log", "custom", "state"); renderReview(); toast("已刪除"); return; }
+  if (d.mcat !== undefined){ NB.cat = d.mcat; NB.n = 15; renderReview(); return; }
+  if (d.mst !== undefined){ NB.st = d.mst; NB.n = 15; renderReview(); return; }
+  if (d.mone){ const m = S.log.mis.find(x => x.id === d.mone); if (m){ rvStart(null, [m]); renderReview(); window.scrollTo(0, 0); } return; }
   if (d.lesson !== undefined){ DL.id = d.lesson || null; DL.ans = {}; DL.checked = false; DL.showText = false; if (currentView() === "daily") renderDaily(); else go("daily"); return; }
   if (d.lq2 !== undefined){ DL.ans[+d.lq2] = +d.o; renderDaily(); return; }
   if (d.lgo){ lessonGo(d.lgo); return; }
@@ -3994,7 +4029,9 @@ document.addEventListener("click", e => {
     case "grNext": GR.i++; GR.res = null; GR.ans = null; if (GR.i >= GR.q.length && GR.q.length) addScore("gram", GR.src ? "今日課文法" : "文法練習", GR.right / GR.q.length * 100); renderGram(); break;
     case "grAgain": grStart(); renderGram(); break;
     case "grExit": GR.src = ""; grStart(); renderGram(); break;
-    case "rvStart": rvStart(); renderReview(); break;
+    case "rvStart": rvStart(); renderReview(); window.scrollTo(0, 0); break;
+    case "nbPlay": rvStart(null, shuffle(nbList()).slice(0, 10)); renderReview(); window.scrollTo(0, 0); break;
+    case "nbMore": NB.n += 30; renderReview(); break;
     case "rvGen": rvGen(); break;
     case "rvQuit": RV.q = []; RV.done = false; renderReview(); break;
     case "rvNext": RV.i++; RV.res = null; RV.ans = ""; if (RV.i >= RV.q.length){ RV.done = true; if (RV.q.length) addScore("gram", "智慧複習", RV.right / RV.q.length * 100); } renderReview(); break;
@@ -4058,26 +4095,37 @@ const LV_TIP = {
 /* ================= STUDY TIME =================
    Counts only active use: page visible AND (a click/key/scroll in the last 90 s, speech playing, or mic on).
    log.time["YYYY-MM-DD"] = {all: seconds, listen, talk, read, write, bank} */
-const TICK = 15; let lastAct = Date.now();
+let lastAct = 0;   /* 0 = nothing touched yet, so just opening the page does not count */
 ["pointerdown","keydown","scroll","touchstart","input"].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, {passive:true, capture:true}));
 function studying(){
   if (document.visibilityState !== "visible") return false;
   let speaking = !!curSrc; try { speaking = speaking || (hasTTS && speechSynthesis.speaking); } catch(e){}
-  return speaking || MIC.on || LIVE.on || Date.now() - lastAct < 90000;
+  /* reading needs longer without touching anything than the other pages */
+  return speaking || MIC.on || LIVE.on || Date.now() - lastAct < (currentView() === "read" ? 90000 : 45000);
 }
-const SKILL = {listen:"聽力", talk:"口說", read:"閱讀", write:"寫作", bank:"字庫"};
-setInterval(() => {
-  if (!studying()) return;
-  const d = today(), v = currentView();
-  /* count on this device's own counter; the shown total adds up all devices */
-  const mine = S.log.tdev[DEV] || (S.log.tdev[DEV] = {}); const x = mine[d] || (mine[d] = {all:0});
-  x.all += TICK; if (SKILL[v]) x[v] = (x[v] || 0) + TICK;
-  /* keep about a year */
-  const keys = Object.keys(mine); if (keys.length > 400) keys.sort().slice(0, keys.length - 400).forEach(k => delete mine[k]);
-  recomputeTime(); const t = S.log.time[d];
-  persist("log");
-  const el = document.getElementById("timeToday"); if (el) el.textContent = fmtMin(t.all);
-}, TICK * 1000);
+const SKILL = {listen:"聽力", talk:"口說", read:"閱讀", write:"寫作", review:"複習", bank:"字庫"};
+/* counts second by second while in use; saved every 15 s and when the page is hidden */
+let useUnsaved = 0;
+function useSave(){ if (!useUnsaved) return; useUnsaved = 0;
+  const mine = S.log.tdev[DEV] || {}, keys = Object.keys(mine); if (keys.length > 400) keys.sort().slice(0, keys.length - 400).forEach(k => delete mine[k]);   /* keep about a year */
+  recomputeTime(); persist("log"); }
+function clockTick(){
+  const on = studying(), d = today(), v = currentView();
+  if (on){
+    /* on this device's own counter; the shown total adds up all devices */
+    const mine = S.log.tdev[DEV] || (S.log.tdev[DEV] = {}), t = S.log.time[d] || (S.log.time[d] = {all:0});
+    [mine[d] || (mine[d] = {all:0}), t].forEach(x => { x.all = (x.all || 0) + 1; if (SKILL[v]) x[v] = (x[v] || 0) + 1; });
+    if (++useUnsaved >= 15) useSave();
+  }
+  const n = new Date(), p2 = x => String(x).padStart(2, "0"), sec = (S.log.time[d] || {}).all || 0;
+  const now = `${n.getFullYear()}/${p2(n.getMonth() + 1)}/${p2(n.getDate())}（${"日一二三四五六"[n.getDay()]}）${p2(n.getHours())}:${p2(n.getMinutes())}`;
+  const a = document.getElementById("nowTxt"), b = document.getElementById("useTxt"); if (a.textContent !== now) a.textContent = now;
+  b.textContent = `${on ? "⏱" : "⏸"} 今天 ${sec >= 3600 ? Math.floor(sec / 3600) + ":" + p2(Math.floor(sec / 60) % 60) : Math.floor(sec / 60)}:${p2(sec % 60)}`; b.classList.toggle("run", on);
+  const el = document.getElementById("timeToday"); if (el) el.textContent = fmtMin(sec);
+}
+setInterval(clockTick, 1000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") useSave(); }, true);
+window.addEventListener("pagehide", useSave);
 function fmtMin(sec){ const m = Math.round((sec || 0) / 60); return m < 60 ? m + " 分" : Math.floor(m / 60) + " 時 " + (m % 60) + " 分"; }
 function dayKey(offset){ const d = new Date(Date.now() - offset * DAY); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function timeCard(){
@@ -4097,12 +4145,12 @@ function timeCard(){
       </div>
       <div class="list">${Object.keys(SKILL).map(k => `<div class="item" style="grid-template-columns:52px 1fr auto;align-items:center;padding:6px 0"><span class="label">${SKILL[k]}</span>
         <div class="progress"><i style="width:${td.all ? Math.round((td[k] || 0) / td.all * 100) : 0}%"></i></div><span class="small">${fmtMin(td[k])}</span></div>`).join("")}</div>
-      <p class="small muted">只計算真正在使用的時間：頁面開著，而且 90 秒內有操作、正在播放語音或使用麥克風。單位：分鐘。</p>
+      <p class="small muted">只計算真正在使用的時間：頁面開著，而且最近有操作（閱讀 90 秒內、其他頁 45 秒內）、正在播放語音或使用麥克風。單位：分鐘。</p>
     </div></details>`;
 }
 
 /* ================= BOOT ================= */
-loadLocal();
+loadLocal(); setTimeout(clockTick, 0);
 if (!S.log.tdev[DEV] && !Object.keys(S.log.tdev).length) S.log.tdev[DEV] = {};
 show();
 function bootCloud(tries){ if (window.claude && typeof window.claude.use === "function") initCloud(); else if (tries > 0) setTimeout(() => bootCloud(tries-1), 500); else if (mode === "local") setSync("local"); }
