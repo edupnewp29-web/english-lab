@@ -918,6 +918,155 @@ Object.entries(PHRASES_MORE).forEach(([k, arr]) => { PHRASES[k] = (PHRASES[k] ||
 
 const BUILTIN = [];
 Object.keys(PHRASES).forEach(c => PHRASES[c].forEach((p,i) => BUILTIN.push({id:c+(i+1),kind:"phrase",cat:c,en:p[0],zh:p[1]})));
+/* appended after the first 30: never reorder, ids go by position */
+VOCAB.push(
+ ["align", "對齊、取得共識", "Let's align on the scope before we start."],
+ ["baseline", "基準", "We use last year's process as the baseline."],
+ ["benchmark", "基準測試、比較標準", "We benchmark every new model against silicon data."],
+ ["best practice", "最佳做法", "Is there a best practice for mesh refinement?"],
+ ["bring up", "提出（話題）", "I'd like to bring up one more issue."],
+ ["buy-in", "認同、支持", "We need buy-in from the management team first."],
+ ["call out", "特別指出", "I want to call out two risks on this slide."],
+ ["catch up", "趕上、聊近況", "Let's catch up after the meeting."],
+ ["clarify", "釐清", "Could you clarify what you mean by \"stable\"?"],
+ ["come up with", "想出", "We came up with a simpler approach."],
+ ["commit to", "承諾", "We can't commit to that date yet."],
+ ["concern", "疑慮", "My main concern is the runtime."],
+ ["consistent", "一致的", "The results are consistent with the measurement."],
+ ["constraint", "限制條件", "Cost is the biggest constraint here."],
+ ["contingency plan", "應變計畫", "Do we have a contingency plan if the tool goes down?"],
+ ["cut corners", "偷工減料", "We shouldn't cut corners on calibration."],
+ ["cutting-edge", "最先進的", "They work on cutting-edge memory technology."],
+ ["deadline", "截止日期", "Can we push the deadline back by two days?"],
+ ["deep dive", "深入探討", "Next week we'll do a deep dive on leakage."],
+ ["deliverable", "交付成果", "The main deliverable is a calibrated deck."],
+ ["dig into", "深入研究", "Let me dig into the data and get back to you."],
+ ["discrepancy", "差異、不一致", "There is a discrepancy between the two reports."],
+ ["draw a conclusion", "下結論", "It's too early to draw a conclusion."],
+ ["due to", "由於", "The shift is due to a change in the anneal."],
+ ["elaborate", "詳細說明", "Could you elaborate on the second point?"],
+ ["eliminate", "排除、消除", "We eliminated three possible causes."],
+ ["end up", "結果變成", "We ended up using the original recipe."],
+ ["escalate", "往上呈報", "If it isn't fixed by Friday, I'll escalate it."],
+ ["estimate", "估計", "I estimate it will take three weeks."],
+ ["expertise", "專業能力", "We need someone with reliability expertise."],
+ ["feasible", "可行的", "Is it feasible to finish by the end of the month?"],
+ ["figure out", "弄清楚", "We still need to figure out the root cause."],
+ ["fine-tune", "微調", "I'm fine-tuning the mobility model."],
+ ["follow up", "後續追蹤", "I'll follow up with an email this afternoon."],
+ ["go over", "逐項說明、檢視", "Let's go over the action items."],
+ ["highlight", "強調", "I'd like to highlight three findings."],
+ ["in the loop", "保持知情", "Please keep me in the loop."],
+ ["incentive", "誘因", "There is little incentive to change the flow."],
+ ["insight", "洞見", "The simulation gives us insight into the failure."],
+ ["justify", "證明合理", "How do you justify the extra cost?"],
+ ["keep track of", "持續記錄", "We keep track of every split in this table."],
+ ["kick off", "啟動", "We'll kick off the project on Monday."],
+ ["lead time", "前置時間", "The lead time for the new mask is six weeks."],
+ ["look into", "調查", "Thanks for reporting it. I'll look into it."],
+ ["mainstream", "主流的", "FinFET is still the mainstream technology."],
+ ["make sense", "合理", "Does that make sense to everyone?"],
+ ["margin", "餘裕、利潤率", "We have very little margin in this step."],
+ ["milestone", "里程碑", "The next milestone is the first tape-out."],
+ ["mitigate", "減輕", "How can we mitigate the self-heating effect?"],
+ ["move forward", "往下進行", "Can we move forward with option B?"],
+ ["narrow down", "縮小範圍", "We narrowed it down to two parameters."],
+ ["negligible", "可忽略的", "The difference is negligible above 10 nanometers."],
+ ["objective", "目標", "The objective is to cut leakage by half."],
+ ["obstacle", "障礙", "The biggest obstacle is the thermal budget."],
+ ["on track", "進度正常", "The project is on track for the May release."],
+ ["outlier", "離群值", "This wafer is a clear outlier."],
+ ["outweigh", "勝過、大於", "The benefits outweigh the risks."],
+ ["overlook", "忽略", "We overlooked the contact resistance."],
+ ["phase out", "逐步淘汰", "They plan to phase out the old node."],
+ ["pinpoint", "精確找出", "We haven't pinpointed the source yet."],
+ ["point out", "指出", "Thanks for pointing that out."],
+ ["postpone", "延後", "The review was postponed to Thursday."],
+ ["preliminary", "初步的", "These are preliminary results."],
+ ["prioritize", "排定優先順序", "We need to prioritize the customer requests."],
+ ["proof of concept", "概念驗證", "This is only a proof of concept."],
+ ["ramp up", "量產爬升、加速", "Production will ramp up in the third quarter."],
+ ["reach out", "主動聯絡", "Feel free to reach out if you have questions."],
+ ["recap", "重點回顧", "Let me give a quick recap."],
+ ["reproduce", "重現", "I can't reproduce the error on my machine."],
+ ["rule out", "排除可能性", "We can't rule out a measurement error."],
+ ["run into", "遇到（問題）", "We ran into a convergence problem."],
+ ["scope", "範圍", "That is outside the scope of this project."],
+ ["setback", "挫折", "The delay was a small setback."],
+ ["sign off", "正式核准", "The customer has to sign off on the final version."],
+ ["stakeholder", "利害關係人", "All stakeholders should review the plan."],
+ ["straightforward", "簡單明瞭的", "The setup is quite straightforward."],
+ ["streamline", "簡化流程", "We streamlined the calibration flow."],
+ ["sum up", "總結", "To sum up, option A is safer."],
+ ["takeaway", "重點收穫", "What's the key takeaway from this slide?"],
+ ["tentative", "暫定的", "We have a tentative date in March."],
+ ["turnaround time", "完成時間", "The turnaround time is about two days."],
+ ["up to date", "最新的", "Is this document up to date?"],
+ ["validate", "驗證", "We validated the model on three wafers."],
+ ["work around", "繞過問題", "We found a way to work around the bug."],
+ ["accountable", "負責的", "Who is accountable for this result?"],
+ ["address", "處理（問題）", "We need to address this issue today."],
+ ["adopt", "採用", "Several customers have adopted the new flow."],
+ ["ahead of schedule", "進度超前", "We finished two days ahead of schedule."],
+ ["allocate", "分配", "We allocated two engineers to this task."],
+ ["ambiguous", "模稜兩可的", "The spec is ambiguous on this point."],
+ ["anticipate", "預期", "We don't anticipate any major changes."],
+ ["approach", "方法", "What's your approach to meshing the corner?"],
+ ["as a rule of thumb", "依經驗法則", "As a rule of thumb, use five points per layer."],
+ ["assumption", "假設", "That assumption no longer holds."],
+ ["at stake", "攸關", "There is a lot at stake in this review."],
+ ["back up", "佐證", "Do you have data to back that up?"],
+ ["behind schedule", "進度落後", "We are one week behind schedule."],
+ ["break down", "細分", "Let me break down the cost."],
+ ["by default", "預設", "The model is off by default."],
+ ["capture", "（模型）反映", "The model captures the trend well."],
+ ["compelling", "有說服力的", "That is a compelling argument."],
+ ["comprehensive", "全面的", "We need a comprehensive test plan."],
+ ["compromise", "折衷", "We reached a compromise on the schedule."],
+ ["correlate with", "與…相關", "Leakage correlates with the defect density."],
+ ["criteria", "準則", "What are the criteria for passing?"],
+ ["crucial", "關鍵的", "Timing is crucial for this customer."],
+ ["deviate from", "偏離", "The curve deviates from the data at high bias."],
+ ["dominant", "主要的", "Tunneling is the dominant mechanism here."],
+ ["double-check", "再次確認", "Let me double-check the units."],
+ ["downside", "缺點", "The downside is a longer runtime."],
+ ["emphasize", "強調", "I want to emphasize one point."],
+ ["enhance", "增強", "Strain enhances the mobility."],
+ ["ensure", "確保", "Please ensure the files are up to date."],
+ ["facilitate", "促進", "She will facilitate the workshop."],
+ ["fall short", "未達標準", "The yield fell short of our target."],
+ ["ground rules", "基本規則", "Let's set some ground rules first."],
+ ["implication", "影響、含意", "What are the implications for the design?"],
+ ["in terms of", "就…而言", "In terms of cost, option A is better."],
+ ["initiative", "倡議、主動性", "She took the initiative to fix it."],
+ ["interim", "過渡的", "This is an interim solution."],
+ ["keep in mind", "記住", "Keep in mind that this is a 2D simulation."],
+ ["long-term", "長期的", "What is your long-term plan?"],
+ ["nail down", "確定", "We need to nail down the schedule."],
+ ["offset", "抵銷", "The gain is offset by higher resistance."],
+ ["overall", "整體而言", "Overall, the fit is good."],
+ ["perspective", "觀點", "From a reliability perspective, it's risky."],
+ ["plausible", "看似合理的", "That is a plausible explanation."],
+ ["quantify", "量化", "Can you quantify the improvement?"],
+ ["rationale", "理由", "What's the rationale behind this choice?"],
+ ["root cause", "根本原因", "We finally found the root cause."],
+ ["sensitive to", "對…敏感", "The result is sensitive to the mesh."],
+ ["shed light on", "釐清", "This test sheds light on the mechanism."],
+ ["shortcoming", "缺點、不足", "The main shortcoming is the speed."],
+ ["subtle", "細微的", "There is a subtle change in the slope."],
+ ["sufficient", "足夠的", "Three wafers should be sufficient."],
+ ["take into account", "考慮在內", "Did you take temperature into account?"],
+ ["think outside the box", "跳脫框架思考", "We need to think outside the box here."],
+ ["time-consuming", "耗時的", "Manual calibration is time-consuming."],
+ ["top priority", "第一優先", "Quality is our top priority."],
+ ["underestimate", "低估", "We underestimated the runtime."],
+ ["unexpected", "意料之外的", "We saw an unexpected peak."],
+ ["vary", "變化", "The results vary from wafer to wafer."],
+ ["viable", "可行的", "Is this a viable option for production?"],
+ ["walk through", "逐步說明", "Let me walk you through the flow."],
+ ["weigh the options", "權衡選項", "Let's weigh the options before we decide."],
+ ["wrap up", "結束、收尾", "Let's wrap up in five minutes."]
+);
 VOCAB.forEach((v,i) => BUILTIN.push({id:"v"+(i+1),kind:"vocab",cat:"v",en:v[0],zh:v[1],ex:v[2]}));
 
 /* ================= STATE & STORAGE ================= */
@@ -1094,7 +1243,8 @@ function mergePart(p, a, b){
     const o = clone(a);   /* settings stay this device's own */
     const latest = (x, y) => { const m = Object.assign({}, y || {}); Object.entries(x || {}).forEach(([k, v]) => { const r = m[k]; if (!r || (v.last || 0) >= (r.last || 0)) m[k] = v; }); return m; };
     o.srs = latest(a.srs, b.srs); o.gsrs = latest(a.gsrs, b.gsrs); o.mcat = Object.assign({}, b.mcat || {}, a.mcat || {}); o.mzh = Object.assign({}, b.mzh || {}, a.mzh || {});
-    o.pron = {w: latest((a.pron || {}).w, (b.pron || {}).w), snd: latest((a.pron || {}).snd, (b.pron || {}).snd)};
+    o.pron = {w: latest((a.pron || {}).w, (b.pron || {}).w), snd: latest((a.pron || {}).snd, (b.pron || {}).snd), add: {}};
+    [(b.pron || {}).add, (a.pron || {}).add].forEach(x => Object.entries(x || {}).forEach(([g, l]) => { o.pron.add[g] = [...new Set((o.pron.add[g] || []).concat(l))].slice(-200); }));
     o.lv = {}; new Set([...Object.keys(a.lv || {}), ...Object.keys(b.lv || {})]).forEach(k => { const x = (a.lv || {})[k], y = (b.lv || {})[k]; o.lv[k] = !y ? x : !x ? y : (y.since || 0) > (x.since || 0) ? y : x; });
     const sa = a.streak || {}, sb = b.streak || {}; o.streak = (sb.last || "") > (sa.last || "") || (sb.last === sa.last && (sb.count || 0) > (sa.count || 0)) ? sb : sa;
     const na = a.newToday || {}, nb = b.newToday || {};
@@ -1779,7 +1929,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.3", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.4", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2107,7 +2257,7 @@ function renderVocab(){
   }
   const host = $("#bankBody"); if (!host) return;
   host.innerHTML = `
-    <div class="chips"><button class="chip${VC.src === "today" ? " on" : ""}" data-vsrc="today">今日複習</button><button class="chip${VC.src === "all" ? " on" : ""}" data-vsrc="all">全部字卡</button></div>
+    <div class="chips"><button class="chip${VC.src === "today" ? " on" : ""}" data-vsrc="today">今日複習</button><button class="chip${VC.src === "all" ? " on" : ""}" data-vsrc="all">全部字卡</button>${VC.src === "new" ? `<button class="chip on">新單字</button>` : ""}${aiKey() ? `<button class="chip" data-newwords="vocab" ${NW.busy ? "disabled" : ""}>${NW.busy ? "AI 找新單字中…" : "🔄 更新單字"}</button>` : ""}</div>
     <div class="progress"><i style="width:${VC.total ? Math.round(VC.idx/VC.total*100) : 0}%"></i></div>
     ${card}`;
 }
@@ -2190,55 +2340,91 @@ const TK = {mode:"shadow"};
    (optional, the user's own key: measures every sound). Weak words and sounds are kept in state.pron (synced). */
 const PG = {
   th: {n:"th 音", ipa:["θ","ð"], tip:"舌尖輕輕伸到上下牙齒之間再吹氣。不要唸成 s、z 或 d。",
-    w:["think|想","three|三","thick|厚的","method|方法","both|兩者都","this|這個","other|其他的","width|寬度"],
+    w:["think|想","three|三","thick|厚的","method|方法","both|兩者都","this|這個","other|其他的","width|寬度","thing|事情","thought|想法","through|穿過","threshold|門檻；臨界","thermal|熱的","theory|理論","thin|薄的","thousand|千","depth|深度","length|長度","growth|成長","bandwidth|頻寬","month|月","health|健康","north|北方","path|路徑","that|那個","these|這些","though|雖然","then|然後","together|一起","whether|是否","rather|寧可","further|更進一步","smooth|平滑的","without|沒有","weather|天氣","another|另一個","throughput|產能","throughout|遍及","thermometer|溫度計","thesis|論文","third|第三","thirty|三十","thirteen|十三","fourth|第四","fifth|第五","tenth|第十","worth|值得的","truth|事實","strength|強度","earth|地球","math|數學","birthday|生日","author|作者","authority|權限","nothing|沒有東西","everything|每件事","something|某事","therefore|因此","themselves|他們自己","either|兩者之一","neither|兩者都不","gather|聚集","although|雖然","breathe|呼吸","synthesis|合成","hypothetical|假設的"],
     s:["I think this method is better.|我認為這個方法比較好。","The third layer is thicker than the other two.|第三層比另外兩層厚。","We need both the width and the length.|寬度和長度我們都需要。"]},
   rl: {n:"r / l", ipa:["ɹ","r","l"], tip:"r：舌頭往後縮、不碰到上顎，嘴唇微圓。l：舌尖頂住上排牙齒後面。",
-    w:["light|光","right|右邊；正確","layer|層","rate|速率","late|晚的","result|結果","parallel|平行的","problem|問題","world|世界"],
+    w:["light|光","right|右邊；正確","layer|層","rate|速率","late|晚的","result|結果","parallel|平行的","problem|問題","world|世界","read|讀","lead|領導","road|道路","load|負載","wrong|錯的","long|長的","role|角色","rule|規則","real|真實的","really|真的","early|早的","relay|傳達","reliable|可靠的","release|釋出","related|相關的","regular|規律的","electrical|電的","material|材料","clear|清楚","correct|正確的","collect|收集","control|控制","crystal|晶體","silicon|矽","schedule|時程","error|錯誤","girl|女孩","rarely|很少","library|函式庫","literally|確實地","relatively|相對地","clearly|清楚地","similarly|同樣地","generally|一般來說","alarm|警報","arrive|抵達","allow|允許","around|周圍","area|面積","array|陣列","line|線","row|列","low|低的","flow|流程","grow|成長","glass|玻璃","grass|草","play|玩","pray|祈禱","lock|鎖","rock|岩石","lace|蕾絲","race|比賽","lane|車道","rain|雨","roll|滾動","rural|鄉村的","floor|地板","color|顏色","library card|借書證"],
     s:["The leakage rate is really low.|漏電率真的很低。","All the results look right to me.|所有結果在我看來都正確。","Please collect the correct file for the final review.|請收集最終審查用的正確檔案。"]},
   vw: {n:"v / w", ipa:["v","w"], tip:"v：上排牙齒輕碰下嘴唇，要有震動。w：嘴唇圓起來往前推，牙齒不碰嘴唇。",
-    w:["voltage|電壓","value|數值","vary|變化","very|非常","wafer|晶圓","well|井；很好","device|元件","wave|波"],
+    w:["voltage|電壓","value|數值","vary|變化","very|非常","wafer|晶圓","well|井；很好","device|元件","wave|波","volume|體積；數量","vendor|供應商","version|版本","verify|驗證","view|觀點","visit|拜訪","vacuum|真空","valid|有效的","vertical|垂直的","invest|投資","improve|改善","above|上方","curve|曲線","active|主動的","available|可取得的","overview|概觀","work|工作","week|週","wide|寬的","window|窗口","while|當…時","warning|警告","always|總是","twice|兩次","quality|品質","question|問題","between|之間","west|西方","vice president|副總","variable|變數","various|各種的","vision|願景","visible|可見的","value-added|附加價值的","negative|負的","positive|正的","conservative|保守的","effective|有效的","drive|驅動","five|五","twelve|十二","move|移動","prove|證明","save|儲存","receive|收到","deliver|交付","interview|面試","wait|等待","want|想要","water|水","wire|導線","width|寬度","weight|重量","wonder|想知道","worse|更糟的","worth|值得","swap|交換","switch|開關","vowel|母音"],
     s:["The voltage varies across the wafer.|電壓在晶圓各處有變化。","We have to verify every value.|我們必須驗證每個數值。","Which device works very well?|哪個元件運作得很好？"]},
   ii: {n:"長 ee / 短 i", ipa:["iː","i","ɪ"], tip:"ee（sheet）：嘴角往兩邊拉、聲音拉長。短 i（ship）：嘴巴放鬆、短促，介於「一」和「ㄝ」之間。",
-    w:["sheet|薄片","ship|出貨","leak|漏","lick|舔","heat|熱","hit|打中","field|場","filled|填滿的","this|這個","these|這些"],
+    w:["sheet|薄片","ship|出貨","leak|漏","lick|舔","heat|熱","hit|打中","field|場","filled|填滿的","this|這個","these|這些","need|需要","deep|深的","speed|速度","increase|增加","decrease|減少","peak|峰值","clean|清潔","key|關鍵","each|每個","reach|達到","team|團隊","feel|感覺","fill|填滿","seat|座位","sit|坐","live|居住","leave|離開","list|清單","least|最少","fit|擬合","feet|英尺","big|大的","simple|簡單的","chip|晶片","cheap|便宜的","rich|豐富的","tip|尖端","slip|滑；延誤","sleep|睡覺","beam|束","seem|似乎","seen|看過","scene|場景","scheme|方案","extreme|極端的","complete|完成","between|之間","degree|度","freeze|凍結","agree|同意","receive|收到","machine|機器","unique|獨特的","bin|分級","been|是（過去分詞）","pick|挑選","pitch|間距","switch|開關","limit|限制","metric|指標","physics|物理","silicon|矽","visit|拜訪","wish|希望","finish|完成","bit|位元","beat|打敗","fist|拳頭","feast|盛宴","pill|藥丸","peel|剝落"],
     s:["These six sheets need heat treatment.|這六片需要熱處理。","We still see a leak in this region.|我們在這個區域仍然看到漏電。","The electric field is filled in here.|電場已經填在這裡。"]},
   ae: {n:"a / e（bad / bed）", ipa:["æ","ɛ","e"], tip:"æ（bad）：嘴巴張大、下巴往下。e（bed）：嘴巴只張一半。",
-    w:["bad|壞的","bed|床","gap|間隙","pattern|圖形","band|能帶","bend|彎曲","mesh|網格","mask|光罩","test|測試"],
+    w:["bad|壞的","bed|床","gap|間隙","pattern|圖形","band|能帶","bend|彎曲","mesh|網格","mask|光罩","test|測試","add|增加","had|有（過去式）","head|頭","man|男人","men|男人（複數）","sat|坐（過去式）","set|設定","last|最後的","fast|快的","plan|計畫","match|吻合","batch|批次","lack|缺乏","tax|稅","text|文字","channel|通道","contact|接點；聯絡","pass|通過","fab|晶圓廠","lab|實驗室","example|例子","expand|擴展","extend|延伸","spend|花費","metal|金屬","level|水準","edge|邊緣","etch|蝕刻","any|任何","stack|堆疊","track|追蹤","crack|裂縫","scan|掃描","stand|站立","standard|標準","damage|損傷","manage|管理","average|平均","package|封裝","factor|因素","fraction|比例","balance|平衡","valid|有效的","graph|圖表","chapter|章節","tech|科技","tense|緊繃的","dense|密集的","trend|趨勢","center|中心","sensor|感測器","measure|量測","better|更好的","error|誤差","medium|中等的","pen|筆","pan|平底鍋","send|寄送","sand|沙","left|左邊","laughed|笑了"],
     s:["The band gap depends on the strain.|能隙取決於應變。","That mesh has a bad element.|那個網格有一個壞元素。","Let me check the last batch again.|讓我再檢查一次最後那批。"]},
   end: {n:"字尾子音", ipa:["t","d","k","g","p","b","s","z","m","n"], tip:"字尾的 t、d、k、p、s 都要發出來，但後面不要多加「ㄜ」。例如 test 不是「泰斯特」。",
-    w:["test|測試","gate|閘極","build|建造","shift|偏移","limit|限制","node|節點","chip|晶片","cost|成本","steps|步驟"],
+    w:["test|測試","gate|閘極","build|建造","shift|偏移","limit|限制","node|節點","chip|晶片","cost|成本","steps|步驟","part|部分","point|點","result|結果","product|產品","project|專案","effect|效應","impact|影響","defect|缺陷","current|電流","different|不同的","find|找到","field|場","yield|良率","need|需要","speed|速度","risk|風險","task|任務","check|檢查","week|週","stop|停止","step|步驟","group|小組","job|工作","big|大的","costs|成本（複數）","tests|測試（複數）","months|月（複數）","problem|問題","design|設計","list|清單","next|下一個","best|最好的","must|必須","just|只是","first|第一","contact|接點","contract|合約","exact|精確的","extract|萃取","attempt|嘗試","concept|概念","accept|接受","stand|站立","demand|需求","trend|趨勢","hold|保持","world|世界","build-up|累積","track|追蹤","mask|光罩","desk|桌子","disk|磁碟","map|對照圖","gap|間隙","web|網路","fab|晶圓廠","bug|錯誤","flag|標記","times|次數","waves|波（複數）","masks|光罩（複數）"],
     s:["The test chip failed last week.|測試晶片上週失敗了。","We must reduce the cost of each step.|我們必須降低每個步驟的成本。","The gate length is at the limit.|閘極長度已到極限。"]},
   ed: {n:"-ed 字尾", ipa:[], tip:"無聲子音後唸 t（fixed）；有聲音後唸 d（changed）；只有 t、d 後才唸 id（tested）。",
-    w:["fixed|修好了","checked|檢查了","changed|改變了","measured|量測了","simulated|模擬了","tested|測試了","improved|改善了","needed|需要了"],
+    w:["fixed|修好了","checked|檢查了","changed|改變了","measured|量測了","simulated|模擬了","tested|測試了","improved|改善了","needed|需要了","worked|工作了","asked|問了","discussed|討論了","reduced|降低了","increased|增加了","finished|完成了","stopped|停止了","helped|幫助了","developed|開發了","missed|錯過了","showed|展示了","explained|解釋了","confirmed|確認了","used|使用了","planned|計畫了","delayed|延遲了","learned|學到了","agreed|同意了","solved|解決了","called|打電話了","started|開始了","expected|預期了","reported|報告了","completed|完成了","updated|更新了","decided|決定了","calibrated|校正了","extracted|萃取了","passed|通過了","pushed|推了","picked|挑選了","linked|連結了","launched|推出了","matched|吻合了","reached|達到了","processed|處理了","focused|專注了","scaled|縮放了","failed|失敗了","tried|嘗試了","applied|應用了","achieved|達成了","observed|觀察到了","required|要求了","designed|設計了","aligned|對齊了","assumed|假設了","compared|比較了","removed|移除了","returned|返回了","wanted|想要了","adjusted|調整了","estimated|估計了","predicted|預測了","suggested|建議了","evaluated|評估了","attended|參加了","provided|提供了","added|增加了","corrected|更正了"],
     s:["We fixed the bug and tested it again.|我們修好了錯誤並再次測試。","The team measured and simulated the same device.|團隊量測並模擬了同一個元件。","I checked the data and changed the model.|我檢查了資料並修改了模型。"]},
   str: {n:"重音", ipa:[], tip:"重音的音節要更大聲、更長、音調更高，其他音節放輕、放短。重音錯了，對方常常就聽不懂。",
-    w:["development|開發（de-VEL-op-ment）","analysis|分析（a-NAL-y-sis）","technology|技術（tech-NOL-o-gy）","engineer|工程師（en-gi-NEER）","calibrate|校正（CAL-i-brate）","calibration|校正（cal-i-BRA-tion）","parameter|參數（pa-RAM-e-ter）","percentage|百分比（per-CEN-tage）"],
+    w:["development|開發（de-VEL-op-ment）","analysis|分析（a-NAL-y-sis）","technology|技術（tech-NOL-o-gy）","engineer|工程師（en-gi-NEER）","calibrate|校正（CAL-i-brate）","calibration|校正（cal-i-BRA-tion）","parameter|參數（pa-RAM-e-ter）","percentage|百分比（per-CEN-tage）","economy|經濟（e-CON-o-my）","economic|經濟的（ec-o-NOM-ic）","electronic|電子的（e-lec-TRON-ic）","electricity|電力（e-lec-TRIC-i-ty）","photograph|照片（PHO-to-graph）","photography|攝影（pho-TOG-ra-phy）","presentation|簡報（pre-sen-TA-tion）","manufacture|製造（man-u-FAC-ture）","manufacturing|製造業（man-u-FAC-tur-ing）","comfortable|舒服的（COM-for-ta-ble）","opportunity|機會（op-por-TU-ni-ty）","responsibility|責任（re-spon-si-BIL-i-ty）","experience|經驗（ex-PER-i-ence）","experiment|實驗（ex-PER-i-ment）","environment|環境（en-VI-ron-ment）","management|管理（MAN-age-ment）","communicate|溝通（com-MU-ni-cate）","communication|溝通（com-mu-ni-CA-tion）","alternative|替代方案（al-TER-na-tive）","hypothesis|假設（hy-POTH-e-sis）","methodology|方法論（meth-od-OL-o-gy）","category|類別（CAT-e-go-ry）","strategy|策略（STRAT-e-gy）","strategic|策略性的（stra-TE-gic）","accurate|準確的（AC-cu-rate）","accuracy|準確度（AC-cu-ra-cy）","interpret|解讀（in-TER-pret）","component|零件（com-PO-nent）","competitor|競爭者（com-PET-i-tor）","agenda|議程（a-GEN-da）","academic|學術的（ac-a-DEM-ic）","activity|活動（ac-TIV-i-ty）","advertisement|廣告（ad-ver-TISE-ment）","approximately|大約（ap-PROX-i-mate-ly）","assistance|協助（as-SIS-tance）","capability|能力（ca-pa-BIL-i-ty）","characterize|描述特性（CHAR-ac-ter-ize）","characterization|特性分析（char-ac-ter-i-ZA-tion）","colleague|同事（COL-league）","commercial|商業的（com-MER-cial）","committee|委員會（com-MIT-tee）","comparison|比較（com-PAR-i-son）","conductivity|導電率（con-duc-TIV-i-ty）","consequence|後果（CON-se-quence）","contribute|貢獻（con-TRIB-ute）","definition|定義（def-i-NI-tion）","demonstrate|展示（DEM-on-strate）","determine|決定（de-TER-mine）","distribute|分配（dis-TRIB-ute）","efficiency|效率（ef-FI-cien-cy）","explanation|說明（ex-pla-NA-tion）","graduate|畢業（GRAD-u-ate）","identify|辨識（i-DEN-ti-fy）","implement|實作（IM-ple-ment）","industry|產業（IN-dus-try）","industrial|工業的（in-DUS-tri-al）","necessary|必要的（NEC-es-sar-y）","particular|特定的（par-TIC-u-lar）","politics|政治（POL-i-tics）","political|政治的（po-LIT-i-cal）","preference|偏好（PREF-er-ence）","significant|顯著的（sig-NIF-i-cant）","statistics|統計（sta-TIS-tics）"],
     s:["The analysis shows a significant improvement.|分析顯示有顯著的改善。","Our engineers are developing a new technology.|我們的工程師正在開發新技術。","Which parameters did you use for calibration?|你用哪些參數做校正？"]},
   pro: {n:"專業字", ipa:[], tip:"會議中最常用的字，先慢慢唸清楚每個音節，再加快。",
-    w:["semiconductor|半導體","simulation|模擬","threshold|門檻；臨界","leakage|漏電","silicon|矽","germanium|鍺","variability|變異性","convergence|收斂","mobility|遷移率","electrostatics|靜電學"],
+    w:["semiconductor|半導體","simulation|模擬","threshold|門檻；臨界","leakage|漏電","silicon|矽","germanium|鍺","variability|變異性","convergence|收斂","mobility|遷移率","electrostatics|靜電學","transistor|電晶體","capacitance|電容","resistance|電阻","inductance|電感","dielectric|介電質","interface|介面","junction|接面","substrate|基板","epitaxy|磊晶","lithography|微影","deposition|沉積","implantation|離子植入","annealing|退火","diffusion|擴散","oxidation|氧化","metallization|金屬化","photoresist|光阻","reliability|可靠度","degradation|劣化","breakdown|崩潰","tunneling|穿隧","scattering|散射","saturation|飽和","depletion|空乏","inversion|反轉","recombination|復合","quantum|量子","nanosheet|奈米片","geometry|幾何形狀","algorithm|演算法","parasitic|寄生的","bipolar|雙極性的","heterojunction|異質接面","calibration deck|校正輸入檔","wafer|晶圓","doping|摻雜","dopant|摻質","concentration|濃度","electron|電子","carrier|載子","velocity|速度","electric field|電場","potential|電位","barrier|能障","bandgap|能隙","conduction band|傳導帶","valence band|價帶","subthreshold|次臨界","short-channel effect|短通道效應","gate oxide|閘極氧化層","spacer|間隔層","source and drain|源極和汲極","contact resistance|接觸電阻","leakage current|漏電流","foundry|晶圓代工","tape-out|投片","yield|良率","metrology|量測技術","ellipsometry|橢圓偏光術","spectroscopy|光譜學","stress and strain|應力與應變","boundary condition|邊界條件","discretization|離散化","Poisson equation|Poisson 方程式","drift-diffusion|漂移擴散","Monte Carlo|蒙地卡羅","self-consistent|自洽的","optimization|最佳化"],
     s:["The threshold voltage shifts with the channel length.|臨界電壓隨通道長度偏移。","Our simulation matches the silicon data.|我們的模擬與矽數據吻合。","Carrier mobility drops at high temperature.|載子遷移率在高溫下降低。","Self-heating is a serious issue in nanosheet devices.|自熱在奈米片元件中是嚴重的問題。"]}
 };
 const PH_TIP = {"θ":PG.th.tip, "ð":"舌尖放在牙齒之間，聲帶要震動。不要唸成 d 或 z。", "ɹ":"舌頭往後縮、不碰上顎，嘴唇微圓。", "l":"舌尖頂住上排牙齒後面；在字尾也要頂到。", "v":"上排牙齒輕碰下嘴唇並震動，不要唸成 w 或 b。", "w":"嘴唇先圓起來再打開，牙齒不碰嘴唇。",
   "iː":"嘴角往兩邊拉，聲音拉長。", "ɪ":"嘴巴放鬆、短促，不要唸成長的 ee。", "æ":"嘴巴張大、下巴往下。", "ɛ":"嘴巴張一半，不要張太大。", "ʌ":"嘴巴微張，短促的「ㄚ」。", "ə":"輕輕帶過的「ㄜ」，不要加重。", "ɝ":"「ㄦ」的音，舌頭往後捲。", "ɑ":"嘴巴張大的「ㄚ」。", "ɔ":"嘴唇圓起來的「ㄛ」。", "oʊ":"由「ㄛ」滑到「ㄨ」，要滑完。", "uː":"嘴唇圓而突出，聲音拉長。", "ʊ":"短促放鬆的「ㄨ」。", "eɪ":"由「ㄝ」滑到「一」，要滑完。", "aɪ":"由「ㄚ」滑到「一」，要滑完。", "aʊ":"由「ㄚ」滑到「ㄨ」，要滑完。", "ɔɪ":"由「ㄛ」滑到「一」。",
   "s":"無聲的 s，字尾也要發出來。", "z":"和 s 嘴型一樣，但聲帶要震動。", "ʃ":"嘴唇突出，像叫人安靜的「噓」。", "ʒ":"和 sh 嘴型一樣，但聲帶要震動。", "tʃ":"短促有力的「ㄑ」加圓唇。", "dʒ":"和 ch 嘴型一樣，但聲帶要震動。", "t":"舌尖頂上牙齦後彈開；字尾輕輕收住，不要加「ㄜ」。", "d":"和 t 位置一樣，聲帶震動；字尾不要省略。", "k":"舌根頂住再彈開；字尾不要省略。", "g":"和 k 位置一樣，聲帶震動。", "p":"雙唇閉緊再彈開；字尾不要省略。", "b":"雙唇閉緊，聲帶震動。", "f":"上排牙齒碰下嘴唇吹氣。", "n":"舌尖頂上牙齦，鼻音要收完。", "m":"字尾雙唇一定要閉起來。", "ŋ":"舌根頂住的鼻音，後面不要多加 g。", "h":"輕輕呼氣，不要像「ㄏ」那麼重。", "j":"像「一」快速滑過。"};
 const SAPI = {th:"θ",dh:"ð",r:"ɹ",iy:"iː",ih:"ɪ",ae:"æ",eh:"ɛ",ah:"ʌ",ax:"ə",er:"ɝ",aa:"ɑ",ao:"ɔ",ow:"oʊ",uw:"uː",uh:"ʊ",ey:"eɪ",ay:"aɪ",aw:"aʊ",oy:"ɔɪ",sh:"ʃ",zh:"ʒ",ch:"tʃ",jh:"dʒ",ng:"ŋ",y:"j",hh:"h"};
-const PN = {src:"mix", q:[], i:0, res:null, first:[], busy:false, err:"", url:"", tk:0, done:false};
+function pnCount(){ return +S.state.settings.pnN || 10; }   /* words per round */
+const PN = {seen:new Set(), src:"mix", q:[], i:0, res:null, first:[], busy:false, err:"", url:"", tk:0, done:false};
 function pnState(){ const p = S.state.pron || (S.state.pron = {}); p.w = p.w || {}; p.snd = p.snd || {}; return p; }
 function pnIpa(x){ x = String(x || "").replace(/[\/\[\]ˈˌ\s]/g, ""); return ({r:"ɹ", i:"iː", e:"ɛ", u:"uː", "ɜː":"ɝ", "ɜr":"ɝ", "ər":"ɝ", "ɚ":"ɝ", o:"oʊ", "əʊ":"oʊ", "ɑː":"ɑ", "ɔː":"ɔ", "ʧ":"tʃ", "ʤ":"dʒ", "ɡ":"g"})[x] || x; }
 function pnGroup(ipa){ const k = Object.keys(PG).find(g => PG[g].ipa.some(x => pnIpa(x) === ipa)); return k || ""; }
 function pnItem(x, g){ const [t, zh] = x.split("|"); return {t, zh, g}; }
 function pnWeakWords(){ return Object.entries(pnState().w).filter(x => x[1].s < 75).sort((a, b) => a[1].s - b[1].s); }
 function pnWeakSounds(){ return Object.entries(pnState().snd).filter(x => x[1].n > 0).sort((a, b) => b[1].n - a[1].n); }
+/* built-in words plus the ones the AI added (state.pron.add, synced) */
+function pgWords(g){ const have = new Set(PG[g].w.map(x => x.split("|")[0].toLowerCase())); return PG[g].w.concat(((pnState().add || {})[g] || []).filter(x => !have.has(x.split("|")[0].toLowerCase()))); }
+const NW = {busy:false};
+/* 「更新單字」: the AI adds new words. kind = a PG group, or "vocab" for the word bank */
+async function newWords(kind){
+  if (NW.busy) return; const voc = kind === "vocab", N = voc ? 15 : 20;
+  const paint = () => { if (currentView() === "talk" && TK.mode === "pron") renderPron(); else if (currentView() === "bank" && BK.mode === "cards") renderVocab(); };
+  NW.busy = true; paint();
+  try {
+    const have = voc ? allItems().filter(i => i.kind === "vocab").map(i => i.en) : pgWords(kind).map(x => x.split("|")[0]);
+    const out = await callClaude(`You choose English words for WJ, a TCAD director at a semiconductor foundry in Taiwan who speaks English in meetings, customer reviews and interviews.
+${voc ? `Pick ${N} useful words or short phrases (1-3 words, level ${LV_CEFR[lvOf("vocab") - 1]}) for meetings, presentations, negotiation, project work and technical discussion.`
+  : `Pick ${N} common, useful words (one word each) for this pronunciation drill: ${PG[kind].n}${PG[kind].ipa.length ? " (sounds " + PG[kind].ipa.join(" ") + ")" : ""}. How to say it: ${PG[kind].tip} Every word must really train this point. Mix everyday, business and semiconductor words.`}
+Do not use any of these: ${have.slice(-400).join(", ")}.
+Reply with exactly ${N} lines and nothing else, in this format:
+${voc ? "<word or phrase> | <Traditional Chinese meaning> | <one natural example sentence that contains it>" : `<word> | <short Traditional Chinese meaning${kind === "str" ? ", then the stress in full-width brackets like （de-VEL-op-ment）" : ""}>`}`, [{role:"user", content:`Write the ${N} lines.`}], 2000);
+    const old = new Set(have.map(x => x.toLowerCase()));
+    const rows = out.text.split(/\r?\n/).map(l => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").replace(/\*\*/g, "").split(/\s*[|｜]\s*/).map(x => x.trim())).filter(x => x.length >= (voc ? 3 : 2) && /^[A-Za-z][A-Za-z' -]{1,40}$/.test(x[0]) && x[1] && !old.has(x[0].toLowerCase()) && old.add(x[0].toLowerCase())).slice(0, N);
+    if (rows.length < 3) throw new Error("AI 回傳的格式不完整，請再試一次");
+    NW.busy = false;
+    if (voc){
+      addItems(rows.map(x => ({en:x[0], zh:x[1], ex:x[2], kind:"vocab"})), "AI 新單字");
+      const ens = new Set(rows.map(x => x[0].toLowerCase()));
+      if (currentView() === "bank" && BK.mode === "cards"){ const q = allItems().filter(i => i.kind === "vocab" && ens.has(i.en.toLowerCase())); Object.assign(VC, {src:"new", queue:q, idx:0, total:q.length, flipped:false, finished:false, day:today()}); }
+      else if (currentView() === "talk" && TK.mode === "pron" && PN.src === "bank"){ pnStart("bank"); PN.q = rows.map(x => pnItem(x[0] + "|" + x[1], "")); }
+    } else {
+      const P = pnState(), add = P.add || (P.add = {}); add[kind] = (add[kind] || []).concat(rows.map(x => x[0] + "|" + x[1].slice(0, 60))).slice(-200); persist("state");
+      if (currentView() === "talk" && TK.mode === "pron"){ pnStart(kind); PN.q = rows.map(x => pnItem(x[0] + "|" + x[1], kind)); }
+    }
+    toast(`加入 ${rows.length} 個新單字，馬上練`); paint(); return;
+  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  NW.busy = false; paint();
+}
 function pnStart(src){
   if (src) PN.src = src;
-  const grp = (g, a, b) => shuffle(PG[g].w).slice(0, a).concat(shuffle(PG[g].s).slice(0, b)).map(x => pnItem(x, g));
+  const N = pnCount(), fresh = (list, n) => { let l = list.filter(x => !PN.seen.has(x)); if (l.length < n){ list.forEach(x => PN.seen.delete(x)); l = shuffle(l).concat(shuffle(list.filter(x => !l.includes(x)))); } else l = shuffle(l); l = l.slice(0, n); l.forEach(x => PN.seen.add(x)); return l; };
+  const grp = (g, a, b) => fresh(pgWords(g), a).concat(fresh(PG[g].s, b)).map(x => pnItem(x, g));
   const weak = n => pnWeakWords().slice(0, n).map(([w, x]) => ({t:w, zh:x.zh || "", from:x.ex || "", g:x.g || "", weak:true}));
   let q;
-  if (PN.src === "weak") q = weak(12);
+  if (PN.src === "weak") q = weak(Math.max(12, N));
   else if (PN.src === "sent") q = shuffle(BUILTIN.filter(p => { if (p.kind !== "phrase") return false; const n = p.en.split(/\s+/).length; return n >= 5 && n <= 12; })).slice(0, 8).map(p => ({t:p.en, zh:p.zh, g:""}));
-  else if (PG[PN.src]) q = grp(PN.src, 6, 3);
+  else if (PN.src === "bank") q = fresh(allItems().filter(x => x.kind === "vocab" && x.en.split(/\s+/).length <= 3).map(x => x.en + "|" + (x.zh || "")), N).map(x => pnItem(x, ""));
+  else if (PG[PN.src]) q = grp(PN.src, N, 3);
   else {   /* today's mix: weak words, then the weakest kinds of sound, then others */
     const g = [...new Set(pnWeakSounds().map(x => pnGroup(x[0])).filter(Boolean))].slice(0, 2), rest = shuffle(Object.keys(PG).filter(k => !g.includes(k)));
-    q = weak(3); g.concat(rest).slice(0, 3).forEach(k => { q = q.concat(grp(k, 1, 1)); });
+    q = weak(3); const ks = g.concat(rest).slice(0, 5), each = Math.max(1, Math.round((N - q.length) / ks.length)); ks.forEach((k, i) => { q = q.concat(grp(k, each, i < 3 ? 1 : 0)); });
     const seen = new Set(); q = q.filter(x => !seen.has(x.t) && seen.add(x.t));
   }
   micStop(true); PN.tk++; Object.assign(PN, {q, i:0, res:null, first:[], busy:false, err:"", done:false}); pnUrl(null);
@@ -2361,8 +2547,10 @@ function renderPron(){
   const host = $("#talkBody"); if (!host) return;
   if (!PN.q.length && !PN.done) pnStart();
   const ww = pnWeakWords(), ws = pnWeakSounds().slice(0, 5), it = PN.q[PN.i];
-  const chips = [["mix","今日混合"],["weak","我的弱點 " + ww.length],["sent","工作句子"]].concat(Object.keys(PG).map(k => [k, PG[k].n]));
+  const chips = [["mix","今日混合"],["weak","我的弱點 " + ww.length],["bank","字庫單字"],["sent","工作句子"]].concat(Object.keys(PG).map(k => [k, PG[k].n]));
   const head = `<div class="chips">${chips.map(([k, n]) => `<button class="chip${PN.src === k ? " on" : ""}" data-pnsrc="${k}">${esc(n)}</button>`).join("")}</div>
+    <div class="row"><span class="small muted">每輪單字</span>${[10, 20, 30].map(n => `<button class="chip${pnCount() === n ? " on" : ""}" data-pnn="${n}">${n} 個</button>`).join("")}${PG[PN.src] ? `<span class="small muted">這組共 ${pgWords(PN.src).length} 個字</span>` : ""}
+      ${aiKey() && (PG[PN.src] || PN.src === "bank") ? `<button class="btn small" data-newwords="${PN.src === "bank" ? "vocab" : PN.src}" ${NW.busy ? "disabled" : ""}>${NW.busy ? "AI 找新單字中…" : "🔄 更新單字"}</button>` : ""}</div>
     ${PG[PN.src] ? `<div class="fb"><b>${esc(PG[PN.src].n)}</b><span>${esc(PG[PN.src].tip)}</span></div>` : ""}`;
   let body;
   if (PN.done){
@@ -4244,6 +4432,8 @@ document.addEventListener("click", e => {
   if (d.gopt !== undefined){ if (currentView() === "review") rvAnswer(+d.gopt); else grAnswer(+d.gopt); return; }
   if (d.mdel){ S.log.mis = S.log.mis.filter(m => m.id !== d.mdel); delete S.state.gsrs[d.mdel]; (S.custom.del || (S.custom.del = {}))[d.mdel] = Date.now(); persist("log", "custom", "state"); renderReview(); toast("已刪除"); return; }
   if (d.pnsrc){ pnStart(d.pnsrc); renderPron(); window.scrollTo(0, 0); return; }
+  if (d.newwords){ micStop(true); newWords(d.newwords); return; }
+  if (d.pnn){ S.state.settings.pnN = +d.pnn; persist("state"); pnStart(); renderPron(); return; }
   if (d.pnword){ micStop(true); PN.tk++; const it = PN.q[PN.i]; PN.q.splice(PN.i + 1, 0, {t:d.pnword, zh:"", from:it.t, g:it.g}); PN.i++; PN.res = null; PN.err = ""; pnUrl(null); renderPron(); return; }
   if (d.zhretry){ ZH.fail.clear(); document.querySelectorAll("[data-zh]").forEach(e => { if (!S.state.mzh || !S.state.mzh[e.dataset.zh]) zhNeed(e.dataset.zh); }); zhPaint(); return; }
   if (d.mcat !== undefined){ NB.cat = d.mcat; NB.n = 15; renderReview(); return; }
