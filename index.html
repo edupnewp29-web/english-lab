@@ -141,6 +141,13 @@ nav.tabs a.on{color:var(--accent);font-weight:600}
 @media(max-width:480px){.brand .tagline{display:none}}
 .brand .clock .run{color:var(--accent);font-weight:600}
 nav.tabs a{position:relative}
+.zs{display:block;font-size:.88rem;font-weight:400;line-height:1.5;color:var(--muted);margin-top:3px;font-family:var(--font-body);white-space:normal;text-align:left;letter-spacing:0;text-transform:none}
+.zs:empty{display:none}
+.opt:has(.zs){flex-wrap:wrap}.opt .zs{color:inherit;opacity:.75;flex:0 0 100%}
+.zhbtn{white-space:nowrap;padding:0 10px}
+.topr{flex-wrap:nowrap}
+@media (max-width:600px){ .topr{flex-wrap:wrap;justify-content:flex-end;gap:6px 8px;flex:0 0 auto;max-width:136px} .topr .sync{order:3;max-width:136px;overflow:hidden;text-overflow:ellipsis} }
+.zhbtn.on{color:var(--accent);border-color:var(--accent)}
 .zhbox{border-left:3px solid var(--accent);padding:4px 0 4px 12px;font-size:1.1rem;line-height:1.6}
 nav.tabs .cnt{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:var(--surface);font-size:.68rem;font-weight:700;line-height:18px;text-align:center}
 nav.tabs .cnt:empty{display:none}
@@ -242,7 +249,7 @@ input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line
 <header class="top">
   <div class="brand"><h1>WJ English Lab</h1><small><span class="tagline">LISTEN · SPEAK · READ · WRITE · </span><span id="appVer"></span></small>
     <small class="clock"><span id="nowTxt"></span><span id="useTxt" title="今天的使用時間：有操作、播放語音或錄音時才會計時"></span></small></div>
-  <div class="row" style="flex-wrap:nowrap"><span class="sync" id="sync">本機模式</span><a class="btn icon small" href="#settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
+  <div class="row topr"><button class="btn small zhbtn" id="zhBtn" title="英文下面顯示中文">中文 開</button><span class="sync" id="sync">本機模式</span><a class="btn icon small" href="#settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
 </header>
 
 <main class="wrap">
@@ -1271,8 +1278,8 @@ function mergePart(p, a, b){
   if (p === "custom"){
     const del = Object.assign({}, b.del || {}, a.del || {});
     const byId = new Map(), seenEn = new Set(), items = [];
-    [...(a.items || []), ...(b.items || [])].forEach(it => { if (!it || del[it.id] || byId.has(it.id)) return; const en = String(it.en || "").trim().toLowerCase();
-      if (seenEn.has(en)) return; seenEn.add(en); byId.set(it.id, 1); items.push(it); });
+    [...(a.items || []), ...(b.items || [])].forEach(it => { if (!it || del[it.id]) return; const had = byId.get(it.id); if (had){ if (!had.zh && it.zh) had.zh = it.zh; return; } const en = String(it.en || "").trim().toLowerCase();
+      if (seenEn.has(en)) return; seenEn.add(en); byId.set(it.id, it); items.push(it); });
     const arts = new Map(); [...(b.articles || []), ...(a.articles || [])].forEach(x => { if (x && !del[x.id]) arts.set(x.id, x); });
     const les = new Map(); [...(b.lessons || []), ...(a.lessons || [])].forEach(x => { if (x && x.id) les.set(x.id, x); });
     const scr = new Map(); [...(b.scripts || []), ...(a.scripts || [])].forEach(x => { if (x && x.id) scr.set(x.id, x); });
@@ -1948,7 +1955,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.7", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.8", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2192,7 +2199,7 @@ function startPractice(){
   else if (PR.src === "today") q = todayQueue("phrase");
   else if (PR.src === "my") q = shuffle(S.custom.items.filter(i => i.kind === "phrase"));
   else q = shuffle(BUILTIN.filter(i => i.kind === "phrase" && i.cat === PR.src));
-  PR.queue = q; PR.idx = 0; PR.total = q.length; PR.checked = false; PR.result = null; PR.reveal = false; PR.finished = q.length === 0; PR.day = today(); PR.read = null;
+  PR.queue = q; PR.showZh = false; PR.idx = 0; PR.total = q.length; PR.checked = false; PR.result = null; PR.reveal = false; PR.finished = q.length === 0; PR.day = today(); PR.read = null;
 }
 const AI_TOPIC = {t:"technical TCAD and device-simulation discussions between engineers", m:"meetings: running a meeting, agreeing, disagreeing, action items",
   p:"presenting results and answering questions after a technical talk", d:"friendly small talk with colleagues: weekends, sports, travel, food, family",
@@ -2211,17 +2218,17 @@ function renderPractice(){
       <div class="row between"><span class="label">聽寫 · ${CATS[item.cat] || "我的"} ${item.src ? "· " + esc(item.src) : ""}</span><span class="pill ${status(item).cls}">${status(item).t}</span></div>
       <div class="row"><button class="btn primary" data-say="${esc(item.en)}">▶ 播放</button><button class="btn" data-say="${esc(item.en)}" data-rate-sp="0.7">慢速 0.7×</button></div>
       <div class="field"><label for="dictInput">打出你聽到的句子</label><textarea id="dictInput" autocapitalize="off" autocomplete="off" spellcheck="false" ${PR.checked ? "disabled" : ""}>${esc(PR.typed || "")}</textarea></div>
-      ${!PR.checked ? `<div class="row"><button class="btn primary" id="dictCheck">檢查</button><button class="btn" id="dictGiveUp">看答案</button></div>` : `
+      ${!PR.checked ? `<div class="row"><button class="btn primary" id="dictCheck">檢查</button><button class="btn" id="dictGiveUp">看答案</button>${PR.showZh ? "" : `<button class="btn" id="dictZh">先看中文</button>`}</div>${PR.showZh ? `<div class="zhbox">${zhText(item.en, item.zh)}</div>` : ""}` : `
         <div class="row between"><span class="acc">${Math.round(r.acc*100)}%</span><span class="small muted">綠色正確 · 虛線底是漏掉的 · 刪除線是多打或拼錯的</span></div>
         <div class="diff">${r.ops.map(o => `<span class="${o[0]}">${esc(o[1])}</span>`).join(" ")}</div>
-        <div><div class="sentence">${esc(item.en)}</div><div class="zh">${esc(item.zh)}</div></div>
+        <div><div class="sentence">${esc(item.en)}</div><div class="zh">${zhText(item.en, item.zh)}</div></div>
         <p class="small muted">這句記得多熟？（建議選項已標出）</p>
         ${rateButtons(item, r.acc >= 0.98 ? 3 : r.acc >= 0.85 ? 2 : r.acc >= 0.6 ? 1 : 0)}`}
     </div>`;
   } else {
     const hidden = PR.hide && !PR.reveal;
     body = `<div class="card focus">
-      <div class="row between"><span class="label">Shadowing · ${CATS[item.cat] || "我的"}</span><span class="pill ${status(item).cls}">${status(item).t}</span></div>
+      <div class="row between"><span class="label">跟讀 · ${CATS[item.cat] || "我的"}</span><span class="pill ${status(item).cls}">${status(item).t}</span></div>
       <div class="${hidden ? "blur" : ""}" id="shText" title="${hidden ? "點一下顯示" : ""}"><div class="sentence">${esc(item.en)}</div><div class="zh">${esc(item.zh)}</div></div>
       <div class="row"><button class="btn primary" data-say="${esc(item.en)}">▶ 播放</button><button class="btn" data-say="${esc(item.en)}" data-rate-sp="0.7">慢速</button><button class="btn soft" id="shLoop">跟讀 ×3</button><button class="btn icon" id="shStop" aria-label="停止">■</button></div>
       <div class="row"><button class="btn mic" data-mic="read">🎤 開始說</button><span class="small muted" id="micStat">${hasSTT ? "唸一次，看哪些字沒被聽懂" : "這個瀏覽器不支援語音辨識（建議用 Chrome / Edge）"}</span></div>
@@ -2246,7 +2253,7 @@ function renderPractice(){
     ${body}`;
   const ta = $("#dictInput"); if (ta && !PR.checked) ta.addEventListener("input", () => { PR.typed = ta.value; });
 }
-function nextPractice(){ PR.idx++; PR.checked = false; PR.result = null; PR.typed = ""; PR.reveal = false; PR.read = null; stopSpeech(); micStop(true); renderPractice(); }
+function nextPractice(){ PR.idx++; PR.showZh = false; PR.checked = false; PR.result = null; PR.typed = ""; PR.reveal = false; PR.read = null; stopSpeech(); micStop(true); renderPractice(); }
 
 /* ================= VOCAB ================= */
 const VC = {src:"today", queue:[], idx:0, flipped:false, finished:false, total:0};
@@ -2303,7 +2310,7 @@ function renderBankList(){
   box.innerHTML = `<div class="row between"><span class="label">${list.length} 筆</span><span class="small muted">點 ▶ 播放</span></div>
       <div class="list">${list.length ? list.map(i => { const s = status(i); return `<div class="item">
         <button class="btn icon small soft" data-say="${esc(i.en)}" aria-label="播放">▶</button>
-        <div><div class="en">${esc(i.en)}</div><div class="small zh">${esc(i.zh)}</div>${i.ex ? `<div class="small muted">${esc(i.ex)}</div>` : ""}${i.src ? `<div class="label" style="margin-top:4px">${esc(i.src)}</div>` : ""}</div>
+        <div><div class="en">${esc(i.en)}</div><div class="small zh">${esc(i.zh)}</div>${i.ex ? `<div class="small muted" data-en="${esc(i.ex)}">${esc(i.ex)}</div>` : ""}${i.src ? `<div class="label" style="margin-top:4px">${esc(i.src)}</div>` : ""}</div>
         <div class="meta"><span class="pill ${s.cls}">${s.t}</span>${String(i.id)[0] === "c" ? `<button class="btn small danger" data-del="${esc(i.id)}">${BK.armed === i.id ? "確定刪除" : "刪除"}</button>` : ""}</div></div>`; }).join("")
         : `<p class="muted small" style="padding:12px 0">${BK.filter === "my" ? "還沒有自己的句子。看美劇、上 DMM 或模擬課時聽到好句子，就在上面新增。" : "找不到符合的句子。"}</p>`}</div>`;
 }
@@ -2660,7 +2667,7 @@ function renderQR(){
       <div class="row between"><span class="acc">${r.score} 分</span><span class="small muted">口說 Lv${lvOf("speak")} · 目標 ${r.target}+ 字、130–160 WPM</span></div>
       <div class="metrics"><div><b>${st.secs || "—"}</b><span>秒</span></div><div><b>${st.words}</b><span>字數</span></div><div><b>${st.wpm || "—"}</b><span>WPM</span></div><div><b>${st.fill}</b><span>um / uh</span></div></div>
       ${statsTips(st).map(t => `<div class="fb">${esc(t)}</div>`).join("")}
-      ${r.ai ? `<div class="fb good"><span class="label">AI 修改版</span><span>${esc(r.ai.better)}</span>${r.ai.notes.map(n => `<span class="small">· ${esc(n)}</span>`).join("")}<div class="row"><button class="btn small soft" data-say="${esc(r.ai.better)}">▶ 聽修改版</button><button class="btn small" id="qrSaveAi">加入句庫</button></div></div>`
+      ${r.ai ? `<div class="fb good"><span class="label">AI 修改版</span><span data-en="${esc(r.ai.better)}">${esc(r.ai.better)}</span>${r.ai.notes.map(n => `<span class="small">· ${esc(n)}</span>`).join("")}<div class="row"><button class="btn small soft" data-say="${esc(r.ai.better)}">▶ 聽修改版</button><button class="btn small" id="qrSaveAi">加入句庫</button></div></div>`
         : aiKey() ? `<button class="btn soft" id="qrAiFix" ${QR.aiBusy ? "disabled" : ""}>${QR.aiBusy ? "AI 批改中…" : "請 AI 幫我改成更自然的說法"}</button>` : ""}
       <div class="field"><span class="label">參考回答</span><div class="sentence" style="font-size:1rem">${esc(q.a)}</div></div>
       <div class="row"><button class="btn soft" data-say="${esc(q.a)}">▶ 聽參考回答</button><button class="btn" id="qrShadow">跟讀 ×2</button><button class="btn" id="qrSave">加入句庫</button></div>
@@ -3440,8 +3447,8 @@ function parsedBlock(p){
 function aiBubbles(){ return AI.view.map((v,i) => v.who === "ai"
         ? `<div class="bub ai"><div class="${v.show ? "" : "blur"}" data-act="aiShow" data-i="${i}">${esc(v.text)}</div>
             ${LIVE.on ? "" : `<div class="tools"><button class="btn small soft" data-gsay="${esc(v.text)}">▶</button><button class="btn small" data-say="${esc(v.text)}" data-rate-sp="0.7">慢速</button>${v.hint ? `<button class="btn small" data-act="aiHint" data-i="${i}">${v.showHint ? "隱藏提示" : "提示我"}</button>` : ""}</div>`}
-            ${v.showHint ? `<div class="fix"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
-        : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix"><span class="label">更自然的說法</span><br>${fixDiff(v.fix.w, v.fix.r)} <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join(""); }
+            ${v.showHint ? `<div class="fix" data-en="${esc(v.hint)}"><span class="label">可以這樣回</span><br>${esc(v.hint)} <button class="btn small soft" data-say="${esc(v.hint)}" aria-label="播放提示">▶</button></div>` : ""}</div>`
+        : `<div class="bub me"><div class="${v.pending ? "muted" : ""}">${esc(v.text)}</div>${v.raw ? `<div class="small muted">瀏覽器聽成：${esc(v.raw)}</div>` : ""}${v.fix ? `<div class="fix" data-en="${esc(v.fix.r)}"><span class="label">更自然的說法</span><br>${fixDiff(v.fix.w, v.fix.r)} <button class="btn small soft" data-say="${esc(v.fix.r)}" aria-label="播放更正">▶</button></div>` : ""}</div>`).join(""); }
 function renderAI(){
   const key = aiKey(); const sc = aiScenario(); const conf = aiConf();
   const settings = `
@@ -3527,7 +3534,7 @@ function renderLQ(){
   const showT = LN.checked || LN.peek; const allAns = it.q.every((q,k) => LN.ans[k] !== undefined);
   host.innerHTML = `<button class="btn small back" data-lq="">← 選別段</button>
     <div class="card focus">
-      <div class="row between"><h2>${esc(it.title)}</h2><span class="label">已聽 ${LN.plays} 次</span></div>
+      <div class="row between"><h2 data-en="${esc(it.title)}">${esc(it.title)}</h2><span class="label">已聽 ${LN.plays} 次</span></div>
       <div class="row"><button class="btn primary" id="lqPlay">▶ 播放</button><button class="btn icon" id="lqStop" aria-label="停止">■</button><label class="row small"><input type="checkbox" id="lqSlow" ${LN.slow ? "checked" : ""}> 慢速</label></div>
       ${quizHtml(it.q, LN.ans, LN.checked, "lqa", false)}
       ${LN.checked ? `<div class="fb ${quizScore(it.q, LN.ans) === 1 ? "good" : ""}">答對 ${Math.round(quizScore(it.q, LN.ans) * it.q.length)} / ${it.q.length}。看下面的原文，再聽一次聽不出來的句子。</div>`
@@ -3607,7 +3614,7 @@ function openSheet(term){
   const a = rdItem(); if (!a) return; const w = (a.w || []).find(x => x[0].toLowerCase() === term.toLowerCase()); if (!w) return;
   SHEET = w; const ex = sentenceWith(a, w[0]); const sh = $("#sheet");
   sh.innerHTML = `<div class="row between"><span class="word">${esc(w[0])}</span><button class="btn icon small" id="sheetClose" aria-label="關閉">✕</button></div>
-    <div>${esc(w[1])}</div>${ex ? `<div class="small muted">${esc(ex)}</div>` : ""}
+    <div>${esc(w[1])}</div>${ex ? `<div class="small muted" data-en="${esc(ex)}">${esc(ex)}</div>` : ""}
     <div class="row"><button class="btn small soft" data-say="${esc(w[0])}">▶ 單字</button>${ex ? `<button class="btn small" data-say="${esc(ex)}">▶ 例句</button>` : ""}
       ${inBank(w[0]) ? `<span class="small" style="color:var(--ok)">✓ 已在字卡</span>` : `<button class="btn small primary" id="sheetAdd">＋ 加入字卡</button>`}</div>`;
   sh.classList.add("on");
@@ -3761,26 +3768,77 @@ function renderGram(){
 function tagOf(t){ const m = String(t).match(/\s*\[([a-z]+)\]\s*$/i); return m && GTAGS.includes(m[1].toLowerCase()) ? {text: t.slice(0, m.index).trim(), tag: m[1].toLowerCase()} : {text: String(t).replace(/\s*\[[a-z]+\]\s*$/i, "").trim(), tag: ""}; }
 /* ---------- the Chinese meaning of a sentence, shown before you say it ----------
    Written by the AI in one batch, kept in state.mzh (synced) by the words of the sentence. */
-const ZH = {want:new Map(), timer:0, busy:false, fail:new Set()};
-function zhKey(t){ return toks(t).join(" ").slice(0, 200); }
-function zhOf(t){ return (S.state.mzh || {})[zhKey(t)] || ""; }
-function zhNeed(t){ const k = zhKey(t); if (!k || zhOf(t) || ZH.fail.has(k) || !aiKey()) return; ZH.want.set(k, t); clearTimeout(ZH.timer); ZH.timer = setTimeout(zhFetch, 60); }
-function zhInner(k){ const z = (S.state.mzh || {})[k];
-  return z ? esc(z) : !aiKey() ? `<span class="small muted">設定 API key 後會自動顯示中文</span>` : ZH.fail.has(k) ? `<span class="small muted">中文暫時拿不到（可能是免費額度用完）</span> <button class="btn small" data-zhretry="1">再試一次</button>` : `<span class="small muted">中文翻譯中…</span>`; }
+const ZH = {want:new Map(), src:new Map(), timer:0, busy:false, fail:new Set(), local:null, known:null, knownN:-1};
+const ZH_LS = "wj-english-lab-zh", NOT_ZH = /^(更正|更自然|回答|我的回答|作業)|老師可能會問/;   /* notes, not translations */
+function zhKey(t){ const k = toks(t).join(" "); return k.length > 200 ? k.slice(0, 190) + " #" + k.length : k; }
+/* translations made for reading along stay on this device; the ones for the mistake notebook are synced */
+function zhLocal(){ if (!ZH.local){ try { ZH.local = JSON.parse(localStorage.getItem(ZH_LS) || "{}") || {}; } catch(e){ ZH.local = {}; } } return ZH.local; }
+function zhKnown(){ const L = allItems(); if (!ZH.known || ZH.knownN !== L.length){ ZH.known = new Map(); ZH.knownN = L.length; L.forEach(i => { if (i.zh && !NOT_ZH.test(i.zh) && /[\u4e00-\u9fff]/.test(i.zh)) ZH.known.set(zhKey(i.en), i.zh); }); } return ZH.known; }
+function zhGet(k){ return (S.state.mzh || {})[k] || zhLocal()[k] || zhKnown().get(k) || ""; }
+function zhOf(t){ return zhGet(zhKey(t)); }
+function zhNeed(t, local){ const k = zhKey(t); if (!k) return; ZH.src.set(k, {t, local}); if (zhGet(k) || ZH.fail.has(k) || !aiKey()) return; ZH.want.set(k, {t, local}); clearTimeout(ZH.timer); ZH.timer = setTimeout(zhFetch, 60); }
+function zhInner(k, sub, noBtn){ const z = zhGet(k); if (z) return esc(z);
+  if (!aiKey()) return sub ? "" : `<span class="small muted">設定 API key 後會自動顯示中文</span>`;
+  if (ZH.fail.has(k)) return sub ? (noBtn ? "" : `<button class="btn small" data-zhretry="1">↻ 顯示中文</button>`) : `<span class="small muted">中文暫時拿不到（可能是免費額度用完）</span> <button class="btn small" data-zhretry="1">再試一次</button>`;
+  return `<span class="small muted">${sub ? "翻譯中…" : "中文翻譯中…"}</span>`; }
 function zhLine(t){ zhNeed(t); const k = zhKey(t); return `<div class="zhbox"><span class="label">這句要表達的意思</span><div data-zh="${esc(k)}">${zhInner(k)}</div></div>`; }
-function zhPaint(){ document.querySelectorAll("[data-zh]").forEach(e => { e.innerHTML = zhInner(e.dataset.zh); }); }   /* only this line, so a draft or recording is not lost */
+function zhPaint(){ document.querySelectorAll("[data-zh]").forEach(e => { const h = zhInner(e.dataset.zh, e.classList.contains("zs"), !!e.closest(".opt")); if (e.innerHTML !== h) e.innerHTML = h; }); }   /* only this line, so a draft or recording is not lost */
 async function zhFetch(){
   if (ZH.busy || !ZH.want.size) return;
-  const todo = [...ZH.want].slice(0, 25); ZH.busy = true; let got = {};
+  const todo = []; let size = 0;
+  for (const x of ZH.want){ if (todo.length && (todo.length >= 25 || size + x[1].t.length > 3000)) break; todo.push(x); size += x[1].t.length; }
+  ZH.busy = true; const got = {};
   try {
-    const out = await callClaude(`Translate each English sentence into natural Traditional Chinese as used in Taiwan, so that a learner knows what to say in English. Give the full meaning, in one line. Keep technical terms and abbreviations such as TCAD, mesh or FinFET in English when Taiwanese engineers do. No explanations and no other English.
-Reply with one line per item, "<number>: <Chinese>", and nothing else.`, [{role:"user", content: todo.map((x, i) => `${i + 1}. ${x[1]}`).join("\n")}], 1800);
-    out.text.split(/\r?\n/).forEach(l => { const m = l.match(/^\s*(\d+)\s*[:：.)、]\s*(.+)$/); if (m && todo[+m[1] - 1] && /[\u4e00-\u9fff]/.test(m[2])) got[todo[+m[1] - 1][0]] = m[2].trim().slice(0, 300); });
-  } catch(e){ console.warn("zh", e); }
-  todo.forEach(([k]) => { ZH.want.delete(k); if (!got[k]) ZH.fail.add(k); });
-  if (Object.keys(got).length){ const all = Object.assign(S.state.mzh || {}, got), ks = Object.keys(all); if (ks.length > 1500) ks.slice(0, ks.length - 1500).forEach(k => delete all[k]); S.state.mzh = all; persist("state"); }
+    const out = await callClaude(`Translate each English item into natural Traditional Chinese as used in Taiwan, for a learner who reads it next to the English. Give the full meaning, in one line. Keep technical terms and abbreviations such as TCAD, mesh or FinFET in English when Taiwanese engineers do. No explanations and no other English.
+Reply with one line per item, "<number>: <Chinese>", and nothing else.`, [{role:"user", content: todo.map((x, i) => `${i + 1}. ${x[1].t.replace(/\s+/g, " ")}`).join("\n")}], 4000);
+    out.text.split(/\r?\n/).forEach(l => { const m = l.match(/^\s*(\d+)\s*[:：.)、]\s*(.+)$/); if (m && todo[+m[1] - 1] && /[\u4e00-\u9fff]/.test(m[2])) got[todo[+m[1] - 1][0]] = m[2].trim().slice(0, 1200); });
+  } catch(e){ console.warn("zh", e); if (gChatOff() > Date.now()) ZH.want.forEach((x, k) => { ZH.want.delete(k); ZH.fail.add(k); }); }
+  const own = {}; let filled = 0;
+  todo.forEach(([k, x]) => { if (ZH.want.has(k) && ZH.want.get(k).local === false) x.local = false; ZH.want.delete(k); if (!got[k]) ZH.fail.add(k); else if (x.local) zhLocal()[k] = got[k]; else own[k] = got[k]; });
+  const trim = (o, n) => { const ks = Object.keys(o); if (ks.length > n) ks.slice(0, ks.length - n).forEach(k => delete o[k]); return o; };
+  if (Object.keys(own).length){ S.state.mzh = trim(Object.assign(S.state.mzh || {}, own), 1500); persist("state"); }
+  if (Object.keys(got).length){
+    try { localStorage.setItem(ZH_LS, JSON.stringify(trim(zhLocal(), 2500))); } catch(e){}
+    S.custom.items.forEach(i => { if (!i.zh && got[zhKey(i.en)]){ i.zh = got[zhKey(i.en)]; filled++; } });   /* sentences saved without a meaning, such as those from 今日課 */
+    if (filled){ ZH.known = null; persist("custom"); }
+  }
   ZH.busy = false; zhPaint(); if (ZH.want.size) zhFetch();
 }
+/* ---------- 中文 on / off for the whole site ----------
+   After any page is drawn, a small Chinese line is added inside every piece of English on it. Only what is on the screen
+   is translated. Nothing is added where Chinese is already shown, or where the English itself is still hidden. */
+const ZS_SEL = "[data-en],.en,.sentence,.para>p,.opt,.q>b,pre.prompt,.line>span:nth-of-type(2),.bub.ai>div:first-child";
+const hasZh = t => /[\u4e00-\u9fff]/.test(t || "");
+function zhOn(){ return S.state.settings.showzh !== false; }
+function zsText(el){
+  let t = el.dataset.en;
+  if (t === undefined){ const c = el.cloneNode(true); c.querySelectorAll(".pill,.btn,.zs").forEach(x => x.remove()); t = c.textContent; }
+  return t.trim().replace(/^(\d+|[A-D])\.\s+/, "");
+}
+function zsPut(el, t){ if (el.querySelector(":scope > .zs")) return; const k = zhKey(t); zhNeed(t, true); const d = document.createElement("div"); d.className = "zs"; d.dataset.zh = k; d.innerHTML = zhInner(k, true, !!el.closest(".opt")); el.appendChild(d); }
+const zsSeen = "IntersectionObserver" in window ? new IntersectionObserver(L => L.forEach(x => { if (x.isIntersecting){ zsSeen.unobserve(x.target); if (zhOn() && x.target.isConnected) zsPut(x.target, zsText(x.target)); } }), {rootMargin:"150px"}) : null;
+function zhScan(){
+  if (!zhOn()) return;
+  document.querySelectorAll(".wrap, #sheet.on").forEach(root => root.querySelectorAll(ZS_SEL).forEach(el => {
+    if (!el.offsetParent || el.id === "promptBox" || el.querySelector(":scope > .zs") || el.closest(".blur") || (LIVE.on && el.closest(".bub"))) return;
+    if (el.dataset.en === undefined && el.querySelector(".sentence,.en,.bub")) return;
+    const card = el.closest(".card"); if (card && card.querySelector(".zhbox") && !el.closest(".item")) return;   /* the meaning is already on top */
+    if (el.querySelector(".gap:not(.open)") && !el.closest(".bub")) return;
+    const p = el.parentElement, z = p.querySelector(":scope > .zh"), n = el.nextElementSibling;
+    if (z && hasZh(z.textContent) && !NOT_ZH.test(z.textContent.trim())) return;
+    if (n && n.matches("p.muted") && hasZh(n.textContent)) return;
+    if (el.classList.contains("en") && el.closest("[data-ra]") && hasZh(n && n.textContent)) return;
+    const t = zsText(el); if (hasZh(t) || !/[a-z]{2}/i.test(t)) return;
+    if (zhOf(t) || !zsSeen) zsPut(el, t); else if (aiKey()) zsSeen.observe(el);
+  }));
+}
+let zsT = 0; const zhSoon = () => { if (!zsT) zsT = requestAnimationFrame(() => { zsT = 0; zhScan(); }); };
+function zhSet(on){ S.state.settings.showzh = on; persist("state"); if (!on) document.querySelectorAll(".zs").forEach(e => e.remove()); else zhScan(); zhBtn();
+  toast(on ? (aiKey() ? "英文下面會顯示中文" : "已開啟。設定 API key 後，沒有內建中文的句子也會翻譯") : "已隱藏中文翻譯"); }
+function zhBtn(){ const b = $("#zhBtn"); if (b){ b.textContent = zhOn() ? "中文 開" : "中文 關"; b.setAttribute("aria-pressed", zhOn()); b.classList.toggle("on", zhOn()); } }
+/* one meaning on request, for dictation before the answer */
+function zhText(t, zh){ if (zh && !NOT_ZH.test(zh)) return esc(zh); zhNeed(t, true); const k = zhKey(t); return `<span data-zh="${esc(k)}">${zhInner(k)}</span>`; }
+
 /* ---------- long corrections are cut into short sentences ----------
    The wrong and the right text are lined up word by word and cut at the same place in both: first at the end of a
    sentence, then before a joining word that starts a new clause. Only pieces that contain a mistake are kept. */
@@ -4064,8 +4122,8 @@ function renderDaily(){
     ${(lis.lines || []).length ? `<div class="card"><div class="row between"><h3>🎧 聽力</h3>${ok("listen")}</div>
       <p class="small muted">先只用聽的，再回答問題。B 會用另一個聲音。</p>
       <div class="row"><button class="btn primary" data-lgo="play">▶ 播放對話</button><button class="btn" data-lgo="text">${DL.showText ? "隱藏原文" : "看原文"}</button></div>
-      ${DL.showText ? `<div style="display:flex;flex-direction:column;gap:6px">${lis.lines.map(x => `<div class="small"><b>${esc(x[0])}：</b>${esc(x[1])}</div>`).join("")}</div>` : ""}
-      ${lq.map((q, i) => `<div class="field"><span class="small">${i + 1}. ${esc(q[0])}</span><div style="display:flex;flex-direction:column;gap:6px">${(q[1] || []).map((o, j) => `<button class="btn opt${DL.checked ? (j === q[2] ? " right" : DL.ans[i] === j ? " wrong" : "") : DL.ans[i] === j ? " pick" : ""}" data-lq2="${i}" data-o="${j}" ${DL.checked ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>${DL.checked && q[3] ? `<p class="small muted">${esc(q[3])}</p>` : ""}</div>`).join("")}
+      ${DL.showText ? `<div style="display:flex;flex-direction:column;gap:6px">${lis.lines.map(x => `<div class="small" data-en="${esc(x[1])}"><b>${esc(x[0])}：</b>${esc(x[1])}</div>`).join("")}</div>` : ""}
+      ${lq.map((q, i) => `<div class="field"><span class="small" data-en="${esc(q[0])}">${i + 1}. ${esc(q[0])}</span><div style="display:flex;flex-direction:column;gap:6px">${(q[1] || []).map((o, j) => `<button class="btn opt${DL.checked ? (j === q[2] ? " right" : DL.ans[i] === j ? " wrong" : "") : DL.ans[i] === j ? " pick" : ""}" data-lq2="${i}" data-o="${j}" ${DL.checked ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>${DL.checked && q[3] ? `<p class="small muted">${esc(q[3])}</p>` : ""}</div>`).join("")}
       ${lq.length && !DL.checked ? `<button class="btn" data-lgo="lcheck">對答案</button>` : ""}</div>` : ""}
     ${(l.speak || []).length ? sec("speak", "🎤 口說", `${l.speak.length} 題快問快答，題目就是今天的內容`, `<button class="btn primary" data-lgo="qr">開始快問快答</button>`) : ""}
     ${l.roleplay ? sec("ai", "💬 AI 對話", esc(l.roleplay.zh || l.roleplay.en || ""), `<button class="btn" data-lgo="ai">用這個情境和 AI 對話</button>`) : ""}
@@ -4397,7 +4455,7 @@ document.addEventListener("click", e => {
   if (d.upd){ updRun(d.upd); return; }
   if (d.pnn){ S.state.settings.pnN = +d.pnn; persist("state"); pnStart(); renderPron(); return; }
   if (d.pnword){ micStop(true); PN.tk++; const it = PN.q[PN.i]; PN.q.splice(PN.i + 1, 0, {t:d.pnword, zh:"", from:it.t, g:it.g}); PN.i++; PN.res = null; PN.err = ""; pnUrl(null); renderPron(); return; }
-  if (d.zhretry){ ZH.fail.clear(); document.querySelectorAll("[data-zh]").forEach(e => { if (!S.state.mzh || !S.state.mzh[e.dataset.zh]) zhNeed(e.dataset.zh); }); zhPaint(); return; }
+  if (d.zhretry){ ZH.fail.clear(); document.querySelectorAll("[data-zh]").forEach(e => { const x = ZH.src.get(e.dataset.zh); if (x) zhNeed(x.t, x.local); }); zhPaint(); return; }
   if (d.mcat !== undefined){ NB.cat = d.mcat; NB.n = 15; renderReview(); return; }
   if (d.mst !== undefined){ NB.st = d.mst; NB.n = 15; renderReview(); return; }
   if (d.mone){ const m = S.log.mis.find(x => x.id === d.mone); if (m){ rvStart(null, [m]); renderReview(); window.scrollTo(0, 0); } return; }
@@ -4540,6 +4598,8 @@ document.addEventListener("click", e => {
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "verCheck": checkUpdate(true); break;
+    case "zhBtn": zhSet(!zhOn()); break;
+    case "dictZh": { const it = PR.queue[PR.idx]; PR.showZh = true; const b = $("#dictZh"); if (it && b) b.outerHTML = `<div class="zhbox">${zhText(it.en, it.zh)}</div>`; break; }
     case "updAllBtn": updAll(Object.keys(UPDS)); break;
     case "drShow": AI.drill.show = true; renderAI(); break;
     case "drRetry": AI.drill.res = null; AI.drill.ans = ""; renderAI(); break;
@@ -4933,6 +4993,7 @@ function updHome(){
 /* ================= BOOT ================= */
 loadLocal(); splitOldMistakes(); setTimeout(clockTick, 0);
 if (!S.log.tdev[DEV] && !Object.keys(S.log.tdev).length) S.log.tdev[DEV] = {};
+new MutationObserver(zhSoon).observe(document.body, {childList:true, subtree:true}); document.addEventListener("click", () => setTimeout(zhSoon, 60)); zhBtn();
 show();
 function bootCloud(tries){ if (window.claude && typeof window.claude.use === "function") initCloud(); else if (tries > 0) setTimeout(() => bootCloud(tries-1), 500); else if (mode === "local") setSync("local"); }
 if (syncCode() && FIREBASE_CONFIG) startSync(); else bootCloud(6);
