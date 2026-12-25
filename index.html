@@ -1270,8 +1270,7 @@ function mergePart(p, a, b){
     const lis = new Map(); [...(b.listens || []), ...(a.listens || [])].forEach(x => { if (x && x.id) lis.set(x.id, x); });
     return {items, articles: [...arts.values()].slice(-20), del, scripts: [...scr.values()].slice(-10), listens: [...lis.values()].slice(-20), lessons: [...les.values()].sort((x, y) => String(x.date || "").localeCompare(String(y.date || ""))).slice(-30)};
   }
-  if (p === "gen") return mergeGen(a, b);
-  if (p === "write") return {w: unionRecs(a.w, b.w, 300)};
+  if (p === "write") return {w: unionRecs(a.w, b.w, 300), gen: mergeGen(a.gen, b.gen)};
   /* log */
   const o = {lessons: unionRecs(a.lessons, b.lessons), speak: unionRecs(a.speak, b.speak, 500), score: unionRecs(a.score, b.score, 3000), mis: unionRecs(a.mis, b.mis, 800), done: Object.assign({}, b.done || {}), tdev: {}};
   Object.entries(a.done || {}).forEach(([k, v]) => { const r = o.done[k]; if (!r || (v.d || "") > (r.d || "") || (v.d === r.d && (v.s || 0) >= (r.s || 0))) o.done[k] = v; });
@@ -1280,19 +1279,18 @@ function mergePart(p, a, b){
   return o;
 }
 function partGet(p){
-  if (p === "state") return S.state; if (p === "custom") return S.custom; if (p === "gen") return S.gen; if (p === "write") return {w: S.log.write};
+  if (p === "state") return S.state; if (p === "custom") return S.custom; if (p === "write") return {w: S.log.write, gen: S.gen};
   const L = S.log; return {lessons: L.lessons, speak: L.speak, score: L.score, mis: L.mis, done: L.done, tdev: L.tdev};
 }
 function partApply(p, v){
   if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); S.state.lv = Object.assign(defaults().state.lv, S.state.lv || {}); }
   else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || [], scripts: v.scripts || [], listens: v.listens || []};
-  else if (p === "gen") S.gen = mergeGen({}, v);
-  else if (p === "write") S.log.write = v.w || [];
+  else if (p === "write"){ S.log.write = v.w || []; S.gen = mergeGen(S.gen, v.gen); }
   else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], mis: (v.mis || []).filter(m => !(S.custom.del || {})[m.id]), done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
 }
 /* ---- Firebase ---- */
 let FB = null, fbUnsubs = [], fbLast = {};
-const FB_PARTS = ["state", "custom", "log", "write", "gen"];
+const FB_PARTS = ["state", "custom", "log", "write"];   /* the Firestore rules allow only these four names, so S.gen travels inside "write" */
 async function fbInit(){
   if (FB) return FB;
   if (!FIREBASE_CONFIG) throw new Error("NOCONFIG");
@@ -1318,7 +1316,7 @@ async function fbPush(p, force){
 }
 async function fbFlush(){
   if (!FB || !syncCode()) return;
-  const parts = new Set(); [...pending].forEach(d => (d === "log" ? ["log", "write"] : [d]).forEach(x => parts.add(x))); pending.clear();
+  const parts = new Set(); [...pending].forEach(d => (d === "log" ? ["log", "write"] : d === "gen" ? ["write"] : [d]).forEach(x => parts.add(x))); pending.clear();
   try { for (const p of parts) await fbPush(p); setSync("ok"); }
   catch(e){ parts.forEach(p => pending.add(p === "write" ? "log" : p)); setSync("err", "同步失敗，已存在本機"); console.warn("sync", e);
     clearTimeout(flushTimer); flushTimer = setTimeout(flush, 15000); }
@@ -1940,7 +1938,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.5", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.6", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -4651,9 +4649,9 @@ function timeCard(){
 }
 
 /* ================= CONTENT UPDATES =================
-   Every exercise has the same 「🔄 更新」 button. The AI writes new items, they are kept in S.gen (its own sync part,
+   Every exercise has the same 「🔄 更新」 button. The AI writes new items, they are kept in S.gen (synced inside the "write" part,
    newest GEN_CAP of each kind) and used together with the built-in ones. Once a day the page also does this by itself (Gemini only). */
-const GEN_CAP = {qa:120, scripts:30, topics:30, tasks:40, gram:160, articles:40, listens:40};
+const GEN_CAP = {qa:120, scripts:30, topics:30, tasks:40, gram:160, articles:30, listens:30};
 const genOf = k => (S.gen && Array.isArray(S.gen[k]) ? S.gen[k] : []);
 function mergeGen(a, b){
   a = a || {}; b = b || {}; const o = {at:{}};
