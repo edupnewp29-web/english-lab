@@ -1768,7 +1768,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.0", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.1", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2945,7 +2945,7 @@ function liveBar(){
 function drillItems(){
   const p = AI.parsed; if (!p) return [];
   const seen = new Set(), out = [];
-  (p.corr || []).forEach(c => { const w = String(c.w || "").trim(), r = String(c.r || "").trim();
+  (p.corr || []).flatMap(c => shortPairs(String(c.w || "").trim(), String(c.r || "").trim())).forEach(c => { const w = String(c.w || "").trim(), r = String(c.r || "").trim();
     if (!w || !r || normText(w) === normText(r) || seen.has(normText(r))) return; seen.add(normText(r)); out.push({w, r}); });
   return out;
 }
@@ -2971,7 +2971,7 @@ function drillCard(){
 }
 function drAnswer(text){
   const items = drillItems(), D = AI.drill, it = D && items[D.i]; if (!it || D.res) return;
-  const r = align(it.r, String(text || "")), ok = normText(it.r) === normText(text) || r.acc >= 0.85;
+  const r = align(it.r, String(text || "")), ok = normText(it.r) === normText(text) || (r.acc >= 0.85 && !sameWords(text, it.w));
   D.res = {ok, ops: r.ops}; D.ans = text; if (ok) D.right++;
   const m = S.log.mis.find(x => normText(x.w) === normText(it.w)); if (m) gMark(m.id, ok);
   renderAI();
@@ -3384,24 +3384,83 @@ function renderGram(){
 
 /* ---------- mistake bank: every correction from any exercise lands here ---------- */
 function tagOf(t){ const m = String(t).match(/\s*\[([a-z]+)\]\s*$/i); return m && GTAGS.includes(m[1].toLowerCase()) ? {text: t.slice(0, m.index).trim(), tag: m[1].toLowerCase()} : {text: String(t).replace(/\s*\[[a-z]+\]\s*$/i, "").trim(), tag: ""}; }
+/* ---------- long corrections are cut into short sentences ----------
+   The wrong and the right text are lined up word by word and cut at the same place in both: first at the end of a
+   sentence, then before a joining word that starts a new clause. Only pieces that contain a mistake are kept. */
+const SHORT_W = 14;
+const JOIN_W = /^(and|but|because|so)$/;   /* left out of the piece, so each one is a full sentence by itself */
+const VERB_W = /^(is|are|was|were|am|be|has|have|had|do|does|did|can|could|will|would|should|must|may|might|need|needs|want|wants|think|thinks|know|knows|use|uses|used|get|gets|got|make|makes|made|see|saw|show|shows|showed|give|gives|gave|take|takes|took|help|helps|mean|means|seem|seems|look|looks|work|works|go|goes|went|depend|depends|cause|causes|run|runs|ran|come|comes|came|find|found|say|says|said|keep|keeps|kept|become|becomes|became|let|put|began|start|starts|try|tries|change|changes|[a-z]{2,}ed|increase|increases|decrease|decreases|.+n't|(i|we|you|they|he|she|it|that|there)['’](m|re|s|ve|ll|d))$/;
+function shortPairs(w, r){
+  const A = String(w).split(/\s+/).filter(Boolean), B = String(r).split(/\s+/).filter(Boolean), n = A.length, m = B.length;
+  if (Math.max(n, m) <= SHORT_W) return [{w, r}];
+  const k = x => x.toLowerCase().replace(/[^\w'’-]/g, ""), KA = A.map(k), KB = B.map(k), stop = x => /[.?!;]["')\]]*$/.test(x || "") && !/^(vs|e\.g|i\.e|etc|dr|mr|ms|no|fig)\.$/i.test(x);
+  const dp = Array.from({length:n + 1}, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = KA[i] === KB[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const pair = [];   /* matching words, in order */
+  for (let i = 0, j = 0; i < n && j < m;){ if (KA[i] === KB[j]) pair.push([i++, j++]); else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++; }
+  const hits = (p) => pair.filter(x => x[0] >= p[0] && x[0] < p[1] && x[1] >= p[2] && x[1] < p[3]).length;
+  const good = p => p[1] - p[0] >= 3 && p[3] - p[2] >= 3 && hits(p) * 2 >= Math.min(p[1] - p[0], p[3] - p[2]);
+  /* where the wrong text ends when the right text ends before word j */
+  const cutA = j => { const a = pair.filter(x => x[1] < j).pop(), b = pair.find(x => x[1] >= j), lo = a ? a[0] + 1 : 0, hi = b ? b[0] : n;
+    for (let i = lo; i <= hi; i++) if (stop(A[i - 1])) return i;
+    return a && a[1] === j - 1 ? lo : hi; };
+  let out = [], from = [0, 0];
+  for (let j = 1; j < m; j++) if (stop(B[j - 1])){ const i = cutA(j), p = [from[0], i, from[1], j], rest = [i, n, j, m]; if (good(p) && good(rest)){ out.push(p); from = [i, j]; } }
+  out.push([from[0], n, from[1], m]);
+  const clause = p => {
+    if (Math.max(p[1] - p[0], p[3] - p[2]) <= SHORT_W) return [p];
+    const mid = (p[2] + p[3]) / 2;
+    const c = pair.filter(x => { const [i, j] = x; if (i - p[0] < 4 || p[1] - i < 4 || j - p[2] < 4 || p[3] - j < 4 || !JOIN_W.test(KB[j])) return false;
+      if (/^(far|much|many|long|that|of)$/.test(KB[j + 1] || "") && KB[j] !== "and") return false;
+      return KB.slice(p[2], j).some(v => VERB_W.test(v)) && KB.slice(j + 1, Math.min(j + 6, p[3])).some(v => VERB_W.test(v)) && good([p[0], i, p[2], j]) && good([i, p[1], j, p[3]]); })
+      .sort((x, y) => Math.abs(x[1] - mid) - Math.abs(y[1] - mid))[0];
+    return c ? clause([p[0], c[0], p[2], c[1]]).concat(clause([c[0], p[1], c[1], p[3]])) : [p];
+  };
+  out = out.flatMap(clause);
+  /* records used to be cut at 300 letters: the last piece may stop in the middle of a word */
+  if (out.length > 1 && (String(w).length >= 300 || String(r).length >= 300) && !(stop(A[n - 1]) && stop(B[m - 1]))) out.pop();
+  const tidy = a => { let t = a.join(" ").replace(/[,;:\s]+$/, ""); if (!/[.?!]["')\]]*$/.test(t)) t += "."; return t[0].toUpperCase() + t.slice(1); };
+  const same = t => toks(t).join(" ");
+  const res = out.map(p => { let a = A.slice(p[0], p[1]), b = B.slice(p[2], p[3]); if (p[2] > 0 && k(a[0]) === k(b[0]) && JOIN_W.test(k(b[0])) && k(b[1]) !== "of"){ a = a.slice(1); b = b.slice(1); } return {w: tidy(a), r: tidy(b)}; }).filter(x => same(x.w) !== same(x.r));
+  return res.length ? res : [{w, r}];
+}
+/* mistakes saved before v6.1: the ids are derived from the old one, so every device makes the same pieces */
+function splitOldMistakes(){
+  let hit = false; const next = [], had = new Set(S.log.mis.map(m => m.id)), del = S.custom.del || (S.custom.del = {});
+  S.log.mis.forEach(m => {
+    const ps = shortPairs(m.w, m.r);
+    if (ps.length === 1 && ps[0].w.length >= m.w.length - 2){ next.push(m); return; }
+    hit = true; const g = S.state.gsrs[m.id], cat = misCat(m);
+    ps.forEach((x, i) => { const id = m.id + "s" + i; if (had.has(id) || del[id]) return;
+      next.push(Object.assign({}, m, {id, w: x.w, r: x.r, c: ps.length === 1 ? cat : "", pc: cat}));
+      if (g && !S.state.gsrs[id]) S.state.gsrs[id] = Object.assign({}, g); });
+    del[m.id] = Date.now(); delete S.state.gsrs[m.id];
+  });
+  if (hit){ S.log.mis = next.slice(-800); classifyAt = 0; persist("log", "custom", "state"); }
+}
 function addMistake(src, w, r, c, zh){
+  const ps = shortPairs(String(w || "").trim(), String(r || "").trim());
+  ps.forEach(x => addMistakeOne(src, x.w, x.r, ps.length === 1 ? c : "", zh, c));
+}
+function addMistakeOne(src, w, r, c, zh, pc){
   w = String(w || "").trim(); r = String(r || "").trim();
   const same = t => toks(t).join(" "), kw = same(w);   /* ignores punctuation, capitals and equivalent spellings */
   if (!w || !r || kw === same(r)) return;
   const old = S.log.mis.find(m => same(m.w) === kw);
   if (old){ const s = S.state.gsrs[old.id] || {}; S.state.gsrs[old.id] = {b: 0, due: Date.now(), n: s.n || 0, rep: (s.rep || 0) + 1, last: Date.now()}; persist("state"); return; }
-  S.log.mis.push({id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: Date.now(), d: today(), src, w: w.slice(0, 300), r: r.slice(0, 300), c: GTAGS.includes(c) ? c : "", zh: zh ? String(zh).slice(0, 160) : ""});
+  S.log.mis.push({id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: Date.now(), d: today(), src, w: w.slice(0, 300), r: r.slice(0, 300), c: GTAGS.includes(c) ? c : "", zh: zh ? String(zh).slice(0, 160) : "", pc: GTAGS.includes(pc) ? pc : ""});
   if (S.log.mis.length > 800) S.log.mis = S.log.mis.slice(-800);
   persist("log");
 }
-function misCat(m){ return m.c || (S.state.mcat || {})[m.id] || ""; }
+function ownCat(m){ return m.c || (S.state.mcat || {})[m.id] || ""; }
+function misCat(m){ return ownCat(m) || m.pc || ""; }   /* pc: type of the long sentence it was cut from, until the AI sorts the piece */
 function mistakeCount(cat){ const since = Date.now() - 90 * DAY; return S.log.mis.filter(m => m.t > since && misCat(m) === cat).length; }
 function weakCats(n){ return GTAGS.filter(k => k !== "other").map(k => [k, mistakeCount(k)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]); }
 /* corrections from 中翻英 or old records have no type: let the AI sort them, at most every 5 minutes */
 let classifyAt = 0;
 async function classifyMistakes(){
   if (!aiKey() || Date.now() - classifyAt < 5 * 60000) return;
-  const todo = S.log.mis.filter(m => !misCat(m)).slice(-40); if (!todo.length) return;
+  const todo = S.log.mis.filter(m => !ownCat(m)).slice(-40); if (!todo.length) return;
   classifyAt = Date.now();
   try {
     const out = await callClaude(`Classify each English mistake made by a Chinese-speaking learner into ONE category tag from this list: ${GTAGS.join(", ")}.
@@ -3425,12 +3484,14 @@ function rvStart(extra, only){
   const gq = shuffle(GRAMMAR.filter(g => weak.includes(g.c))).sort((a, b) => rank(a) - rank(b)).slice(0, due.length ? 4 : 8).map(g => ({k:"g", g}));
   Object.assign(RV, {q: shuffle(due).concat(gq, (extra || []).map(g => ({k:"g", g}))), i:0, res:null, ans:"", right:0, done:false});
 }
+/* repeating the wrong sentence is never right, however close it is to the correct one */
+function sameWords(a, b){ return toks(a).join(" ") === toks(b).join(" "); }
 function rvAnswer(val){
   const it = RV.q[RV.i]; if (!it || RV.res) return;
   let ok;
   if (it.k === "mis"){
     const typed = String(val || "").trim(), r = align(it.m.r, typed);
-    ok = normText(it.m.r) === normText(typed) || r.acc >= 0.85; RV.res = {ok, best: Object.assign({ref: it.m.r}, r)}; gMark(it.m.id, ok);
+    ok = normText(it.m.r) === normText(typed) || (r.acc >= 0.85 && !sameWords(typed, it.m.w)); RV.res = {ok, best: Object.assign({ref: it.m.r}, r)}; gMark(it.m.id, ok);
   } else {
     const r = gCheck(it.g, val); RV.res = r; ok = r.ok;
     if (!String(it.g.id).startsWith("tmp")) gMark(it.g.id, ok);
@@ -3484,6 +3545,7 @@ function notebook(){
 }
 function renderReview(){
   const host = $("#v-review"); if (!host) return;
+  if (!RV.q.length || RV.done) splitOldMistakes();
   classifyMistakes(); rvBadge();
   const total = S.log.mis.length, due = rvDue().length, weak = weakCats(5), unc = S.log.mis.filter(m => !misCat(m)).length;
   host.classList.toggle("two", (!RV.q.length || RV.done) && total > 0);
@@ -4168,7 +4230,7 @@ function timeCard(){
 }
 
 /* ================= BOOT ================= */
-loadLocal(); setTimeout(clockTick, 0);
+loadLocal(); splitOldMistakes(); setTimeout(clockTick, 0);
 if (!S.log.tdev[DEV] && !Object.keys(S.log.tdev).length) S.log.tdev[DEV] = {};
 show();
 function bootCloud(tries){ if (window.claude && typeof window.claude.use === "function") initCloud(); else if (tries > 0) setTimeout(() => bootCloud(tries-1), 500); else if (mode === "local") setSync("local"); }
