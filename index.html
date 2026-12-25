@@ -81,6 +81,11 @@ select{appearance:auto}
 .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:.88rem}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pill{font-family:var(--font-mono);font-size:.7rem;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--line);color:var(--muted)}
+.updbar{gap:10px;align-items:center}
+.updgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 8px;text-align:center}
+.updgrid b{display:block;font-size:1.15rem}
+.updgrid span{display:block;font-size:.8rem;color:var(--muted)}
+.updgrid small{display:block;font-size:.7rem;color:var(--ok);min-height:1em}
 .pill.new{color:var(--accent);border-color:var(--accent)}
 .pill.learn{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
 .pill.review{color:var(--ink)}
@@ -1074,6 +1079,7 @@ function defaults(){ return {
   state:{srs:{},streak:{last:"",count:0},settings:{rate:0.85,accent:"en-US",newPhrase:8,newVocab:5,auto:true},newToday:{d:"",phrase:0,vocab:0},
     lv:{listen:{lv:2,since:0},speak:{lv:2,since:0},read:{lv:2,since:0},write:{lv:2,since:0},vocab:{lv:2,since:0},gram:{lv:2,since:0}}, gsrs:{}, mcat:{}},
   custom:{items:[], articles:[], del:{}, lessons:[], scripts:[], listens:[]},
+  gen:{at:{}},
   log:{lessons:[], speak:[], done:{}, write:[], time:{}, tdev:{}, score:[], mis:[]}
 };}
 let S = defaults();
@@ -1096,6 +1102,7 @@ function merge(j){
   if (j.custom && Array.isArray(j.custom.items)) S.custom = {items: clone(j.custom.items), articles: Array.isArray(j.custom.articles) ? clone(j.custom.articles) : [],
     del: j.custom.del && typeof j.custom.del === "object" ? clone(j.custom.del) : {}, lessons: Array.isArray(j.custom.lessons) ? clone(j.custom.lessons) : [],
     scripts: Array.isArray(j.custom.scripts) ? clone(j.custom.scripts) : [], listens: Array.isArray(j.custom.listens) ? clone(j.custom.listens) : []};
+  if (j.gen && typeof j.gen === "object") S.gen = mergeGen({}, clone(j.gen));
   if (j.log && typeof j.log === "object"){
     S.log = {lessons: Array.isArray(j.log.lessons) ? clone(j.log.lessons) : [], speak: Array.isArray(j.log.speak) ? clone(j.log.speak) : [],
       done: j.log.done && typeof j.log.done === "object" && !Array.isArray(j.log.done) ? clone(j.log.done) : {}, write: Array.isArray(j.log.write) ? clone(j.log.write) : [],
@@ -1165,6 +1172,7 @@ async function flush(){
   if (mode !== "cloud" || !dbRefs) return;
   for (const d of [...pending]){
     if (writing[d]) continue;
+    if (!dbRefs[d]){ pending.delete(d); continue; }
     pending.delete(d); writing[d] = true;
     try { await dbRefs[d].set(clone(S[d])); setSync("ok"); }
     catch(e){
@@ -1262,6 +1270,7 @@ function mergePart(p, a, b){
     const lis = new Map(); [...(b.listens || []), ...(a.listens || [])].forEach(x => { if (x && x.id) lis.set(x.id, x); });
     return {items, articles: [...arts.values()].slice(-20), del, scripts: [...scr.values()].slice(-10), listens: [...lis.values()].slice(-20), lessons: [...les.values()].sort((x, y) => String(x.date || "").localeCompare(String(y.date || ""))).slice(-30)};
   }
+  if (p === "gen") return mergeGen(a, b);
   if (p === "write") return {w: unionRecs(a.w, b.w, 300)};
   /* log */
   const o = {lessons: unionRecs(a.lessons, b.lessons), speak: unionRecs(a.speak, b.speak, 500), score: unionRecs(a.score, b.score, 3000), mis: unionRecs(a.mis, b.mis, 800), done: Object.assign({}, b.done || {}), tdev: {}};
@@ -1271,18 +1280,19 @@ function mergePart(p, a, b){
   return o;
 }
 function partGet(p){
-  if (p === "state") return S.state; if (p === "custom") return S.custom; if (p === "write") return {w: S.log.write};
+  if (p === "state") return S.state; if (p === "custom") return S.custom; if (p === "gen") return S.gen; if (p === "write") return {w: S.log.write};
   const L = S.log; return {lessons: L.lessons, speak: L.speak, score: L.score, mis: L.mis, done: L.done, tdev: L.tdev};
 }
 function partApply(p, v){
   if (p === "state"){ const set = S.state.settings; S.state = Object.assign(defaults().state, v, {settings: set}); S.state.lv = Object.assign(defaults().state.lv, S.state.lv || {}); }
   else if (p === "custom") S.custom = {items: v.items || [], articles: v.articles || [], del: v.del || {}, lessons: v.lessons || [], scripts: v.scripts || [], listens: v.listens || []};
+  else if (p === "gen") S.gen = mergeGen({}, v);
   else if (p === "write") S.log.write = v.w || [];
   else { Object.assign(S.log, {lessons: v.lessons || [], speak: v.speak || [], score: v.score || [], mis: (v.mis || []).filter(m => !(S.custom.del || {})[m.id]), done: v.done || {}, tdev: v.tdev || {}}); recomputeTime(); }
 }
 /* ---- Firebase ---- */
 let FB = null, fbUnsubs = [], fbLast = {};
-const FB_PARTS = ["state", "custom", "log", "write"];
+const FB_PARTS = ["state", "custom", "log", "write", "gen"];
 async function fbInit(){
   if (FB) return FB;
   if (!FIREBASE_CONFIG) throw new Error("NOCONFIG");
@@ -1921,6 +1931,7 @@ function renderHome(){
     <div><b>${Math.round(((S.log.time[today()] || {}).all || 0) / 60)}</b><span>今天分鐘</span></div>
   </div></div>
   ${lessonsCard()}
+  <div class="card" id="updHome">${updHome()}</div>
   ${smartCard()}
   ${scoreCard()}
   ${timeCard()}
@@ -1929,7 +1940,7 @@ function renderHome(){
 /* ================= VERSION =================
    Bump APP_VERSION on every deploy. The page compares it with the published copy and offers a reload,
    because phones (iPhone Safari especially) often keep showing a cached older page. */
-const APP_VERSION = "v6.4", APP_DATE = "2026-12-25";
+const APP_VERSION = "v6.5", APP_DATE = "2026-12-25";
 async function checkUpdate(manual){
   if (!/^https?:$/.test(location.protocol)) { if (manual) toast("本機檔案版不會自動更新，請改用網路版"); return; }
   try {
@@ -2157,30 +2168,6 @@ function startPractice(){
 const AI_TOPIC = {t:"technical TCAD and device-simulation discussions between engineers", m:"meetings: running a meeting, agreeing, disagreeing, action items",
   p:"presenting results and answering questions after a technical talk", d:"friendly small talk with colleagues: weekends, sports, travel, food, family",
   ph:"semiconductor device physics explained clearly (carriers, junctions, MOSFETs, FinFET/GAA, reliability, process)", fi:"finance and markets: interest rates, stocks, foreign investors, earnings, ETFs, the economy"};
-async function prAiNew(){
-  if (PR.aiBusy) return;
-  const cat = AI_TOPIC[PR.src] ? PR.src : PR.src === "ai" ? (PR.aiCat || "t") : ["t","m","p","d","ph","fi"][Math.floor(Math.random() * 6)];
-  const lv = lvOf("listen"), len = ["8–12","10–15","12–18","14–22","16–26"][lv - 1];
-  PR.aiBusy = true; renderPractice();
-  try {
-    const have = allItems().filter(i => i.kind === "phrase" && i.cat === cat).slice(-30).map(i => i.en).join("\n");
-    const out = await callClaude(`You write English dictation sentences for WJ, a TCAD director at a semiconductor foundry in Taiwan (listening level ${LV_CEFR[lv - 1]}).
-Topic: ${AI_TOPIC[cat]}.
-Write 10 NEW, natural, useful sentences of ${len} words each, the kind people really say at work. Vary grammar and vocabulary; use correct physics and realistic numbers.
-Do not repeat or closely paraphrase these existing sentences:
-${have}
-Reply with exactly 10 lines in this format and nothing else:
-<English sentence> | <Traditional Chinese translation>`, [{role:"user", content:"Write the 10 sentences."}], 2000);
-    const items = out.text.split(/\r?\n/).map(l => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").replace(/\*\*/g, "").split(/\s*[|｜]\s*/)).filter(x => x.length >= 2 && /[a-z]/i.test(x[0]) && wordCount(x[0]) >= 4).slice(0, 10);
-    if (items.length < 3) throw new Error("AI 回傳的格式不完整，請再試一次");
-    addItems(items.map(x => ({en: x[0].trim(), zh: x[1].trim()})), "AI 聽寫：" + CATS[cat]);
-    const ens = new Set(items.map(x => x[0].trim().toLowerCase()));
-    PR.aiIds = allItems().filter(i => ens.has(i.en.trim().toLowerCase())).map(i => i.id); PR.aiCat = cat; PR.src = "ai";
-    PR.aiBusy = false; startPractice(); renderPractice(); toast(`${PR.aiIds.length} 句新句子已加入「我的句子」`);
-    return;
-  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
-  PR.aiBusy = false; renderPractice();
-}
 function renderPractice(){
   const srcChips = [["today","今日複習"]].concat(Object.keys(CATS).map(k => [k, CATS[k]]));
   const item = PR.queue[PR.idx];
@@ -2223,7 +2210,7 @@ function renderPractice(){
   host.innerHTML = `
     ${PR.mode === "dict" ? `<p class="small muted">聽一句、打出來。按 Enter 檢查，數字鍵 1–4 評分。</p>` : `<p class="small muted">播放 → 跟著唸（「跟讀 ×3」會留停頓）→ 按 🎤 唸一次看清不清楚。</p>`}
     <div class="chips" style="flex-wrap:wrap">${srcChips.map(c => `<button class="chip${PR.src === c[0] ? " on" : ""}" data-psrc="${c[0]}">${c[1]}</button>`).join("")}${PR.src === "ai" ? `<button class="chip on">✨ AI 新句</button>` : ""}</div>
-    ${aiKey() ? `<div class="row"><button class="btn small" id="prAiNew" ${PR.aiBusy ? "disabled" : ""}>${PR.aiBusy ? "AI 出題中…" : `✨ 換一批：AI 出 10 句新句子（${esc(CATS[PR.src] || (PR.src === "ai" ? "同主題" : "混合主題"))}）`}</button></div>` : ""}
+    ${updBar("sent")}
     ${PR.mode === "shadow" ? `<label class="row small"><input type="checkbox" id="shHide" ${PR.hide ? "checked" : ""}> 盲跟讀：先隱藏文字，只靠聽</label>` : ""}
     <div class="row between small muted"><span>${item ? `第 ${PR.idx+1} / ${PR.total} 句` : ""}</span><span>${PR.mode === "dict" ? "聽力" : "口說"} Lv${lvOf(PR.mode === "dict" ? "listen" : "speak")} · 語速 ${baseRate()}×</span></div>
     <div class="progress"><i style="width:${pct}%"></i></div>
@@ -2257,7 +2244,8 @@ function renderVocab(){
   }
   const host = $("#bankBody"); if (!host) return;
   host.innerHTML = `
-    <div class="chips"><button class="chip${VC.src === "today" ? " on" : ""}" data-vsrc="today">今日複習</button><button class="chip${VC.src === "all" ? " on" : ""}" data-vsrc="all">全部字卡</button>${VC.src === "new" ? `<button class="chip on">新單字</button>` : ""}${aiKey() ? `<button class="chip" data-newwords="vocab" ${NW.busy ? "disabled" : ""}>${NW.busy ? "AI 找新單字中…" : "🔄 更新單字"}</button>` : ""}</div>
+    <div class="chips"><button class="chip${VC.src === "today" ? " on" : ""}" data-vsrc="today">今日複習</button><button class="chip${VC.src === "all" ? " on" : ""}" data-vsrc="all">全部字卡</button>${VC.src === "new" ? `<button class="chip on">新單字</button>` : ""}</div>
+    <div class="row between updbar"><span class="small muted" data-updinfo="vocab">${updInfo("vocab")}</span>${aiKey() ? `<button class="btn small" data-newwords="vocab" ${NW.busy ? "disabled" : ""}>${NW.busy ? "AI 更新中…" : "🔄 更新單字"}</button>` : `<a class="small" href="#settings">設定 API key 就能更新</a>`}</div>
     <div class="progress"><i style="width:${VC.total ? Math.round(VC.idx/VC.total*100) : 0}%"></i></div>
     ${card}`;
 }
@@ -2312,6 +2300,7 @@ function renderBank(){
         </div>
       </details>
     </div>
+    ${updBar(BK.filter === "v" ? "vocab" : "sent")}
     <div class="card" id="bkList"></div>`;
   renderBankList();
   const sb = $("#bkSearch"); let composing = false;
@@ -2383,10 +2372,10 @@ function pnWeakSounds(){ return Object.entries(pnState().snd).filter(x => x[1].n
 function pgWords(g){ const have = new Set(PG[g].w.map(x => x.split("|")[0].toLowerCase())); return PG[g].w.concat(((pnState().add || {})[g] || []).filter(x => !have.has(x.split("|")[0].toLowerCase()))); }
 const NW = {busy:false};
 /* 「更新單字」: the AI adds new words. kind = a PG group, or "vocab" for the word bank */
-async function newWords(kind){
-  if (NW.busy) return; const voc = kind === "vocab", N = voc ? 15 : 20;
+async function newWords(kind, quiet){
+  if (NW.busy) return 0; const voc = kind === "vocab", N = voc ? 15 : 20;
   const paint = () => { if (currentView() === "talk" && TK.mode === "pron") renderPron(); else if (currentView() === "bank" && BK.mode === "cards") renderVocab(); };
-  NW.busy = true; paint();
+  NW.busy = true; if (!quiet) paint();
   try {
     const have = voc ? allItems().filter(i => i.kind === "vocab").map(i => i.en) : pgWords(kind).map(x => x.split("|")[0]);
     const out = await callClaude(`You choose English words for WJ, a TCAD director at a semiconductor foundry in Taiwan who speaks English in meetings, customer reviews and interviews.
@@ -2402,15 +2391,16 @@ ${voc ? "<word or phrase> | <Traditional Chinese meaning> | <one natural example
     if (voc){
       addItems(rows.map(x => ({en:x[0], zh:x[1], ex:x[2], kind:"vocab"})), "AI 新單字");
       const ens = new Set(rows.map(x => x[0].toLowerCase()));
-      if (currentView() === "bank" && BK.mode === "cards"){ const q = allItems().filter(i => i.kind === "vocab" && ens.has(i.en.toLowerCase())); Object.assign(VC, {src:"new", queue:q, idx:0, total:q.length, flipped:false, finished:false, day:today()}); }
+      if (quiet){ if (currentView() === "bank" && BK.mode !== "cards") renderBankList(); } else if (currentView() === "bank" && BK.mode === "cards"){ const q = allItems().filter(i => i.kind === "vocab" && ens.has(i.en.toLowerCase())); Object.assign(VC, {src:"new", queue:q, idx:0, total:q.length, flipped:false, finished:false, day:today()}); }
       else if (currentView() === "talk" && TK.mode === "pron" && PN.src === "bank"){ pnStart("bank"); PN.q = rows.map(x => pnItem(x[0] + "|" + x[1], "")); }
     } else {
       const P = pnState(), add = P.add || (P.add = {}); add[kind] = (add[kind] || []).concat(rows.map(x => x[0] + "|" + x[1].slice(0, 60))).slice(-200); persist("state");
       if (currentView() === "talk" && TK.mode === "pron"){ pnStart(kind); PN.q = rows.map(x => pnItem(x[0] + "|" + x[1], kind)); }
     }
-    toast(`加入 ${rows.length} 個新單字，馬上練`); paint(); return;
-  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
-  NW.busy = false; paint();
+    if (voc){ S.gen.at = Object.assign({}, S.gen.at, {vocab: today()}); persist("gen"); }
+    if (!quiet){ toast(`加入 ${rows.length} 個新單字，馬上練`); paint(); } return rows.length;
+  } catch(e){ if (quiet){ NW.busy = false; throw e; } toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  NW.busy = false; paint(); return 0;
 }
 function pnStart(src){
   if (src) PN.src = src;
@@ -2419,7 +2409,7 @@ function pnStart(src){
   const weak = n => pnWeakWords().slice(0, n).map(([w, x]) => ({t:w, zh:x.zh || "", from:x.ex || "", g:x.g || "", weak:true}));
   let q;
   if (PN.src === "weak") q = weak(Math.max(12, N));
-  else if (PN.src === "sent") q = shuffle(BUILTIN.filter(p => { if (p.kind !== "phrase") return false; const n = p.en.split(/\s+/).length; return n >= 5 && n <= 12; })).slice(0, 8).map(p => ({t:p.en, zh:p.zh, g:""}));
+  else if (PN.src === "sent") q = shuffle(allItems().filter(p => { if (p.kind !== "phrase" || !p.zh || /^更正：|^回答：|老師可能會問/.test(p.zh)) return false; const n = p.en.split(/\s+/).length; return n >= 5 && n <= 12; })).slice(0, 8).map(p => ({t:p.en, zh:p.zh, g:""}));
   else if (PN.src === "bank") q = fresh(allItems().filter(x => x.kind === "vocab" && x.en.split(/\s+/).length <= 3).map(x => x.en + "|" + (x.zh || "")), N).map(x => pnItem(x, ""));
   else if (PG[PN.src]) q = grp(PN.src, N, 3);
   else {   /* today's mix: weak words, then the weakest kinds of sound, then others */
@@ -2550,7 +2540,8 @@ function renderPron(){
   const chips = [["mix","今日混合"],["weak","我的弱點 " + ww.length],["bank","字庫單字"],["sent","工作句子"]].concat(Object.keys(PG).map(k => [k, PG[k].n]));
   const head = `<div class="chips">${chips.map(([k, n]) => `<button class="chip${PN.src === k ? " on" : ""}" data-pnsrc="${k}">${esc(n)}</button>`).join("")}</div>
     <div class="row"><span class="small muted">每輪單字</span>${[10, 20, 30].map(n => `<button class="chip${pnCount() === n ? " on" : ""}" data-pnn="${n}">${n} 個</button>`).join("")}${PG[PN.src] ? `<span class="small muted">這組共 ${pgWords(PN.src).length} 個字</span>` : ""}
-      ${aiKey() && (PG[PN.src] || PN.src === "bank") ? `<button class="btn small" data-newwords="${PN.src === "bank" ? "vocab" : PN.src}" ${NW.busy ? "disabled" : ""}>${NW.busy ? "AI 找新單字中…" : "🔄 更新單字"}</button>` : ""}</div>
+      ${PN.src === "sent" ? "" : aiKey() ? `<button class="btn small" data-newwords="${PN.src === "bank" ? "vocab" : PG[PN.src] ? PN.src : "auto"}" ${NW.busy ? "disabled" : ""}>${NW.busy ? "AI 更新中…" : "🔄 更新單字"}</button>` : `<a class="small" href="#settings">設定 API key 就能更新</a>`}</div>
+    ${PN.src === "sent" ? updBar("sent") : ""}
     ${PG[PN.src] ? `<div class="fb"><b>${esc(PG[PN.src].n)}</b><span>${esc(PG[PN.src].tip)}</span></div>` : ""}`;
   let body;
   if (PN.done){
@@ -2613,7 +2604,7 @@ function submitAnswer(ctx, text, ms){
 /* ---------- 快問快答 ---------- */
 const QR_TARGET = [15, 25, 35, 45, 55], QR_THINK = [8, 6, 5, 4, 3];
 const QR = {cat:"all", order:[], idx:0, phase:"ask", res:null, showQ:false, showHint:false, cdT:null, aiBusy:false};
-function qrStart(){ QR.order = shuffle(QA.filter(q => QR.cat === "all" || q.cat === QR.cat)); QR.idx = 0; qrReset(); }
+function qrStart(){ QR.order = shuffle(allQA().filter(q => QR.cat === "all" || q.cat === QR.cat)); QR.idx = 0; qrReset(); }
 function qrReset(){ QR.phase = "ask"; QR.res = null; QR.showQ = false; QR.showHint = false; clearInterval(QR.cdT); }
 function qrCur(){ return QR.order[QR.idx]; }
 function qrAsk(){
@@ -2648,6 +2639,7 @@ function renderQR(){
       <div class="row"><button class="btn" id="qrRetry">重答</button><button class="btn primary" id="qrNext">下一題 →</button></div>`;
   }
   $("#talkBody").innerHTML = `
+    ${updBar("qa")}
     <div class="chips">${Object.keys(QA_CATS).map(k => `<button class="chip${QR.cat === k ? " on" : ""}" data-qcat="${k}">${QA_CATS[k]}</button>`).join("")}</div>
     <div class="card focus">
       <div class="row between"><span class="label">快問快答 · ${QR.idx+1}/${QR.order.length} · ${QA_CATS[q.cat]}</span><span class="countdown" id="qrCd"></span></div>
@@ -2701,7 +2693,8 @@ function gapHtml(text, hide, who){
     return `${esc(m[1])}<span class="gap${RP.gaps[id] ? " open" : ""}" data-act="rpGap" data-g="${id}" title="點一下看這個字">${esc(m[2])}</span>${esc(m[3])}`; }).join(" ");
 }
 function partnerGaps(text){ const hide = new Set(); let n = 0; text.split(/\s+/).forEach((w, i) => { if (gapKey(w).length >= 5 && n++ % 3 !== 2) hide.add(i); }); return hide; }
-function allScripts(){ return SCRIPTS.concat(S.custom.scripts || []); }
+function allScripts(){ return SCRIPTS.concat(genOf("scripts"), S.custom.scripts || []); }
+function rpList(){ return genOf("scripts").slice().reverse().concat((S.custom.scripts || []).slice().reverse(), SCRIPTS); }
 function rpScript(){ return allScripts().find(s => s.id === RP.sid) || SCRIPTS[0]; }
 function rpReset(sid){ if (sid) RP.sid = sid; RP.turn = 0; RP.res = null; RP.scores = []; RP.done = false; RP.showP = false; RP.showKw = false; RP.played = -1; RP.gaps = {}; RP.lastText = ""; }
 function renderRP(){
@@ -2709,7 +2702,7 @@ function renderRP(){
   let card;
   if (RP.done){
     const avg = RP.scores.length ? Math.round(RP.scores.reduce((a,b) => a + (b || 0), 0) / s.turns.length * 100) : 0;
-    const nx = SCRIPTS[(SCRIPTS.indexOf(s) + 1) % SCRIPTS.length];
+    const L = rpList(), nx = L[(L.indexOf(s) + 1) % L.length];
     card = `<div class="card done"><h2>這個情境完成了</h2><p class="acc">${avg}%</p><p class="muted small">關鍵字平均使用率。沒用到的關鍵字不代表講錯，只是下次可以試著加進去。</p>
       <div class="row" style="justify-content:center"><button class="btn" id="rpAgain">再練一次</button><button class="btn primary" data-rps="${nx.id}">下一個：${esc(nx.zh)}</button></div>
       ${aiKey() ? `<button class="btn soft" data-tmode="ai">用 AI 自由對話再練這個主題</button>` : ""}</div>`;
@@ -2735,7 +2728,8 @@ function renderRP(){
     </div>`;
   }
   $("#talkBody").innerHTML = `
-    <div class="chips" style="flex-wrap:wrap">${(S.custom.scripts || []).slice().reverse().concat(SCRIPTS).map(x => `<button class="chip${RP.sid === x.id ? " on" : ""}" data-rps="${x.id}">${esc(x.zh)}</button>`).join("")}</div>
+    ${updBar("rp")}
+    <div class="field"><label for="rpSel">情境</label><select id="rpSel">${[["AI 新情境", genOf("scripts").slice().reverse()], ["依我的錯誤", (S.custom.scripts || []).slice().reverse()], ["內建", SCRIPTS]].filter(g => g[1].length).map(g => `<optgroup label="${g[0]}">${g[1].map(x => `<option value="${esc(x.id)}"${RP.sid === x.id ? " selected" : ""}>${esc(x.zh)}${isNew(x) ? "（新）" : ""}</option>`).join("")}</optgroup>`).join("")}</select></div>
     <div class="grid2">
       <div class="field"><label for="rpCapP">對方的字幕</label><select id="rpCapP">${[["all","全部顯示"],["part","部分顯示"],["none","隱藏，只用聽的"]].map(x => `<option value="${x[0]}"${rpCapP() === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></div>
       <div class="field"><label for="rpCapA">我的回答字幕</label><select id="rpCapA">${[["part","挖空重點"],["all","全部顯示"],["off","不顯示"]].map(x => `<option value="${x[0]}"${rpCapA() === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></div>
@@ -2857,7 +2851,7 @@ const AI = {topic:"customer", custom:"", level:"B2", hide:false, hands:true, msg
 function aiScenario(){
   if (AI.topic === "custom") return {zh: AI.custom || "自訂主題", en: AI.custom || "a work conversation", role: "the other person in this scenario"};
   if (AI.topic === "free") return {zh:"自由聊天", en:"Free conversation about work, hobbies and life", role: AI_ROLES.free};
-  const t = TOPICS.find(x => x.id === AI.topic) || TOPICS[0]; return {zh:t.zh, en:t.en, role:AI_ROLES[t.id] || "the other person in this scenario"};
+  const t = allTopics().find(x => x.id === AI.topic) || TOPICS[0]; return {zh:t.zh, en:t.en, role:t.role || AI_ROLES[t.id] || "the other person in this scenario"};
 }
 async function callClaude(system, messages, maxTokens, opts){
   if (aiProv() === "gemini") return callGemini(system, messages, maxTokens, opts);
@@ -3427,8 +3421,8 @@ function renderAI(){
       ${!key ? `<p class="small">跟 AI 用說的一來一往對話：它扮演客戶、PM、面試官，每一句都告訴你怎麼說更自然，卡住時可以看提示。</p>
         <a class="btn primary" href="#settings">先到設定輸入 API key（Gemini 免費）</a>
         <p class="small muted">沒有 API key？可以用 <button class="btn small" data-tmode="voice">Voice 課</button>：複製 prompt 到 Claude App 的 voice mode 上課，課後把回饋貼回來。</p>`
-      : `<div class="grid2">
-          <div class="field"><label for="aiTopic">情境</label><select id="aiTopic">${TOPICS.map(x => `<option value="${x.id}"${AI.topic === x.id ? " selected" : ""}>${x.zh}</option>`).join("")}<option value="free"${AI.topic === "free" ? " selected" : ""}>自由聊天</option><option value="custom"${AI.topic === "custom" ? " selected" : ""}>自訂情境…</option></select></div>
+      : `${AI.started ? "" : updBar("topics")}<div class="grid2">
+          <div class="field"><label for="aiTopic">情境</label><select id="aiTopic">${topicOptions(AI.topic)}<option value="free"${AI.topic === "free" ? " selected" : ""}>自由聊天</option><option value="custom"${AI.topic === "custom" ? " selected" : ""}>自訂情境…</option></select></div>
           <div class="field"><label for="aiMood">對方態度</label><select id="aiMood">${Object.entries(AI_MOODS).map(([k, v]) => `<option value="${k}"${aiMood() === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
           <div class="field"><label for="aiLevel">程度</label><select id="aiLevel">${["B1","B2","C1"].map(l => `<option${AI.level === l ? " selected" : ""}>${l}</option>`).join("")}</select></div>
         </div>
@@ -3486,52 +3480,19 @@ function renderListen(){
 /* ids start with "l" so finishing one also ticks 今日 → 聽 */
 function lessonListens(){ return (S.custom.lessons || []).filter(l => l.listen && (l.listen.lines || []).length && (l.listen.q || []).length)
   .map(l => ({id: "lles-" + l.id, title: l.title, tag: "今日課", sp: {A: "A", B: "B"}, lines: l.listen.lines, q: l.listen.q, date: l.date})); }
-function allListen(){ return (S.custom.listens || []).slice().reverse().concat(lessonListens().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))), LISTEN); }
+function allListen(){ return genOf("listens").slice().reverse().concat((S.custom.listens || []).slice().reverse(), lessonListens().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))), LISTEN); }
 function lqItem(){ return allListen().find(x => x.id === LN.id); }
 const LQ_TOPICS = {work:"a realistic workplace conversation at a semiconductor company (meetings, schedules, customers, managers)", tech:"two engineers discussing TCAD simulation, device physics or process results",
   fin:"a business or financial news report, or a conversation about markets and investing", travel:"a business trip situation: airport, hotel, taxi, restaurant, conference",
   phys:"a short lecture or explanation of a semiconductor device physics concept", chat:"friendly small talk between colleagues"};
 const LQ_TOPIC_ZH = {work:"職場", tech:"技術討論", fin:"財經", travel:"出差", phys:"TCAD 物理", chat:"閒聊"};
-async function lqAiNew(){
-  if (LN.aiBusy) return;
-  const topic = LN.aiTopic || "work", lv = lvOf("listen");
-  LN.aiBusy = true; renderLQ();
-  try {
-    const out = await callClaude(`You write listening-comprehension exercises for WJ, a TCAD director at a semiconductor foundry in Taiwan (listening level ${LV_CEFR[lv - 1]}).
-Topic: ${LQ_TOPICS[topic]}.
-Write one NEW passage of ${[6,7,8,9,10][lv - 1]}-${[8,9,10,11,12][lv - 1]} lines: a dialogue between A and B, or an announcement / news report / lecture by A only. Use natural spoken English, specific details (times, numbers, names, places) and correct facts.
-Then write 3 questions that can only be answered by listening carefully to the details. Put the right answer in different positions.
-Reply in exactly this format and nothing else:
-TITLE: <short title in Traditional Chinese>
-SPEAKERS: A=<name or role>, B=<name or role, or none>
-A: <line>
-B: <line>
-Q: <question> | <option A> | <option B> | <option C> | <option D> | <right letter> | <explanation in Traditional Chinese>`, [{role:"user", content:"Write the passage."}], 3000);
-    const lines = [], q = []; let title = "", spA = "A", spB = "B";
-    out.text.split(/\r?\n/).forEach(raw => {
-      const l = raw.replace(/\*\*/g, "").trim(); let m;
-      if ((m = l.match(/^TITLE\s*[:：]\s*(.+)$/i))) title = m[1].trim();
-      else if ((m = l.match(/^SPEAKERS\s*[:：]\s*(.+)$/i))){ const a = m[1].match(/A\s*=\s*([^,，]+)/i), b = m[1].match(/B\s*=\s*([^,，]+)/i); if (a) spA = a[1].trim(); if (b) spB = b[1].trim(); }
-      else if ((m = l.match(/^([AB])\s*[:：]\s*(.+)$/))) lines.push([m[1], m[2].trim()]);
-      else if ((m = l.match(/^Q\s*[:：]\s*(.+)$/i))){ const x = m[1].split("|").map(y => y.trim()); const r = "ABCD".indexOf((x[5] || "").toUpperCase()[0]);
-        if (x.length >= 6 && r >= 0) q.push([x[0], x.slice(1, 5), r, x[6] || ""]); }
-    });
-    if (lines.length < 4 || q.length < 2) throw new Error("AI 回傳的格式不完整，請再試一次");
-    const it = {id: "lai" + Date.now().toString(36), title: title || "AI 聽力", tag: "AI · " + LQ_TOPIC_ZH[topic], sp: {A: spA, B: /^none$/i.test(spB) ? "B" : spB}, lines, q, date: today()};
-    S.custom.listens = (S.custom.listens || []).concat(it).slice(-20); persist("custom");
-    LN.aiBusy = false; LN.id = it.id; LN.ans = {}; LN.checked = false; LN.peek = false; LN.plays = 0; LN.cur = -1; renderLQ();
-    return;
-  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
-  LN.aiBusy = false; renderLQ();
-}
 function renderLQ(){
   const host = $("#lsnBody"); if (!host) return; const it = lqItem();
   if (!it){
     host.innerHTML = `<p class="small muted">先只用聽的回答問題，答完再看原文、把好句子收進句庫。</p>
-      ${aiKey() ? `<div class="card"><div class="row" style="flex-wrap:nowrap"><select id="lqTopic" style="flex:1" aria-label="AI 聽力主題">${Object.entries(LQ_TOPIC_ZH).map(([k, v]) => `<option value="${k}"${(LN.aiTopic || "work") === k ? " selected" : ""}>${v}</option>`).join("")}</select>
-        <button class="btn primary" id="lqAiNew" ${LN.aiBusy ? "disabled" : ""}>${LN.aiBusy ? "AI 出題中…" : "✨ AI 出一段新的"}</button></div>
-        <span class="small muted">依你的聽力等級出一段新對話或廣播，附 3 題，存起來可以再聽。</span></div>` : ""}
-      <div class="card"><div class="list pick-list">${allListen().map(x => { const d = S.log.done[x.id]; return `<div class="item" data-lq="${x.id}"><span class="label">${esc(x.tag)}</span><div><div class="en">${esc(x.title)}</div><div class="small muted">${x.lines.length} 句 · ${x.q.length} 題</div></div>${d ? `<span class="done-mark">${Math.round(d.s*100)}%</span>` : `<span class="muted">›</span>`}</div>`; }).join("")}</div></div>`;
+      ${updBar("listen")}
+      ${aiKey() ? `<div class="field"><label for="lqTopic">更新的主題</label><select id="lqTopic"><option value="">混合</option>${Object.entries(LQ_TOPIC_ZH).map(([k, v]) => `<option value="${k}"${LN.aiTopic === k ? " selected" : ""}>${v}</option>`).join("")}</select></div>` : ""}
+      <div class="card">${foldList(allListen().map(x => { const d = S.log.done[x.id]; return `<div class="item" data-lq="${x.id}"><span class="label">${esc(x.tag)}</span><div><div class="en">${esc(x.title)}${newPill(x)}</div><div class="small muted">${x.lines.length} 句 · ${x.q.length} 題</div></div>${d ? `<span class="done-mark">${Math.round(d.s*100)}%</span>` : `<span class="muted">›</span>`}</div>`; }))}</div>`;
     return;
   }
   const showT = LN.checked || LN.peek; const allAns = it.q.every((q,k) => LN.ans[k] !== undefined);
@@ -3555,7 +3516,8 @@ function lqPlay(){
 
 /* ================= READING ================= */
 const RD = {id:null, ans:{}, checked:false, gen:false, topic:"", level:"B2"};
-function allArticles(){ return ARTICLES.concat(S.custom.articles || []); }
+function allArticles(){ return ARTICLES.concat(S.custom.articles || [], genOf("articles")); }
+function rdList(){ return genOf("articles").slice().reverse().concat((S.custom.articles || []).slice().reverse(), ARTICLES); }
 function rdItem(){ return allArticles().find(a => a.id === RD.id); }
 function inBank(en){ const k = String(en).trim().toLowerCase(); return allItems().some(i => i.en.trim().toLowerCase() === k); }
 const reEsc = t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -3585,7 +3547,8 @@ function renderRead(){
     if (auto() && !RD.levelSet) RD.level = cefr("read");
     const key = aiKey();
     host.innerHTML = `<p class="small muted">讀短文、點<span class="term">標示的字</span>看意思，把生字收進字卡，最後做 3 題理解測驗。</p>
-      <div class="card"><div class="list pick-list">${(S.custom.articles || []).slice().reverse().concat(ARTICLES).map(x => { const d = S.log.done[x.id]; return `<div class="item" data-ra="${esc(x.id)}"><span class="label">${esc(x.tag || "AI")}</span><div><div class="en">${esc(x.title)} <span class="pill${artLv(x) === cefr("read") ? " new" : ""}">${esc(artLv(x))}${artLv(x) === cefr("read") ? " · 推薦" : ""}</span></div><div class="small muted">${esc(x.zh || "")}</div></div>${d ? `<span class="done-mark">✓</span>` : `<span class="muted">›</span>`}</div>`; }).join("")}</div></div>
+      ${updBar("read")}
+      <div class="card">${foldList(rdList().map(x => { const d = S.log.done[x.id]; return `<div class="item" data-ra="${esc(x.id)}"><span class="label">${esc(x.tag || "AI")}</span><div><div class="en">${esc(x.title)} <span class="pill${artLv(x) === cefr("read") ? " new" : ""}">${esc(artLv(x))}${artLv(x) === cefr("read") ? " · 推薦" : ""}</span>${newPill(x)}</div><div class="small muted">${esc(x.zh || "")}</div></div>${d ? `<span class="done-mark">✓</span>` : `<span class="muted">›</span>`}</div>`; }))}</div>
       <div class="card"><h3>想讀別的主題？</h3>
         ${key ? `<div class="field"><label for="rdTopic">用中文或英文寫主題</label><input type="text" id="rdTopic" value="${esc(RD.topic)}" placeholder="例：3D IC 封裝的挑戰、日本登山、遠距工作"></div>
           <div class="row"><select id="rdLevel" style="width:auto">${["B1","B2","C1"].map(l => `<option${RD.level === l ? " selected" : ""}>${l}</option>`).join("")}</select><button class="btn primary" id="rdGen" ${RD.gen ? "disabled" : ""}>${RD.gen ? "AI 寫文章中…（約 20 秒）" : "請 AI 寫一篇"}</button></div>`
@@ -3623,30 +3586,10 @@ function openSheet(term){
 function closeSheet(){ SHEET = null; const sh = document.getElementById("sheet"); if (sh) sh.classList.remove("on"); }
 function rdReadAll(from){ const a = rdItem(); if (!a) return; speakSeq(a.p.slice(from || 0).map(t => ({text:t})), {gap:700}); }
 async function rdGenerate(){
-  const topic = (RD.topic || "").trim(); if (!topic){ toast("先寫一個主題"); return; }
+  const topic = (RD.topic || "").trim(); if (!topic){ toast("先寫一個主題"); return; } if (RD.gen) return;
   RD.gen = true; renderRead();
-  const lvl = {B1:"B1 (intermediate)", B2:"B2 (upper-intermediate)", C1:"C1 (advanced)"}[RD.level];
-  try {
-    const out = await callClaude(`You write short reading-practice articles for WJ, a TCAD director at a semiconductor foundry in Taiwan who is learning English. Level: ${lvl}. Use natural, accurate English and real facts; do not invent statistics.
-Write about the topic the user gives. Output exactly this format and nothing else:
-TITLE: <title in English>
-ZH: <one-line summary in Traditional Chinese>
-P: <paragraph 1>
-P: <paragraph 2>
-P: <paragraph 3>
-WORD: <useful word or phrase, copied exactly as it appears in the article> | <meaning in Traditional Chinese>
-Q: <question> | <option A> | <option B> | <option C> | <option D> | <correct letter A-D> | <short explanation in Traditional Chinese>
-Each paragraph is 60-90 words, one line each. Give 8 to 10 WORD lines and 3 Q lines.`, [{role:"user", content:"Topic: " + topic}], 8000);
-    const L = out.text.split(/\r?\n/).map(x => x.trim().replace(/\*\*/g, ""));
-    const get = k => L.filter(x => x.toUpperCase().startsWith(k + ":")).map(x => x.slice(k.length + 1).trim());
-    const p = get("P"); const all = p.join(" ");
-    const w = get("WORD").map(x => x.split(/\s*[|｜]\s*/)).filter(x => x.length >= 2 && new RegExp("\\b" + reEsc(x[0]), "i").test(all)).map(x => [x[0], x[1]]);
-    const q = get("Q").map(x => x.split(/\s*[|｜]\s*/)).filter(x => x.length >= 6 && /^[A-D]/i.test(x[5])).map(x => [x[0], x.slice(1,5), "ABCD".indexOf(x[5][0].toUpperCase()), x[6] || ""]);
-    if (p.length < 2) throw new Error("AI 回傳的格式不完整，請再試一次");
-    const art = {id: "g" + Date.now().toString(36), title: get("TITLE")[0] || topic, tag: "AI · " + RD.level, zh: get("ZH")[0] || topic, p, w, q};
-    S.custom.articles = (S.custom.articles || []).concat(art).slice(-20); persist("custom");
-    RD.id = art.id; RD.ans = {}; RD.checked = false; RD.topic = "";
-  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  try { const a = (await genArticle(topic, RD.level))[0]; RD.topic = ""; if (!RD.id){ RD.id = a.id; RD.ans = {}; RD.checked = false; } }
+  catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
   RD.gen = false; if (currentView() === "read") renderRead();
 }
 
@@ -3748,8 +3691,8 @@ function grStart(opts){
   if (opts.items) pool = opts.items.filter(x => x && x.q).map((x, i) => Object.assign({id:"tmp" + i, c: GTAGS.includes(x.c) ? x.c : "other"}, x, {t: x.t === "fix" ? "fix" : "mc"}));
   else {
     const cat = GR.cat, weak = weakCats(3);
-    pool = GRAMMAR.filter(g => cat === "all" || (cat === "weak" ? weak.includes(g.c) : g.c === cat));
-    if (!pool.length) pool = GRAMMAR.slice();
+    pool = allGrammar().filter(g => cat === "all" || (cat === "weak" ? weak.includes(g.c) : g.c === cat));
+    if (!pool.length) pool = allGrammar();
     /* new and due questions first */
     const now = Date.now(), rank = g => { const s = S.state.gsrs[g.id]; return !s ? 0 : s.due <= now ? 1 : 2; };
     pool = shuffle(pool).sort((a, b) => rank(a) - rank(b));
@@ -3771,15 +3714,15 @@ function renderGram(){
   const host = $("#wrBody"); if (!host) return;
   if (!GR.q.length) grStart();
   const chips = GR.src ? `<div class="row between"><span class="label">${esc(GR.src)}</span><button class="btn small" id="grExit">改做一般文法練習</button></div>`
-    : `<div class="chips" style="flex-wrap:wrap">${[["all","全部"],["weak","⭐ 我的弱點"]].concat(Object.entries(GCATS).filter(([k]) => GRAMMAR.some(x => x.c === k)))
+    : `<div class="chips" style="flex-wrap:wrap">${[["all","全部"],["weak","⭐ 我的弱點"]].concat(Object.entries(GCATS).filter(([k]) => allGrammar().some(x => x.c === k)))
         .map(([k, v]) => `<button class="chip${GR.cat === k ? " on" : ""}" data-gcat="${k}">${esc(v)}${mistakeCount(k) ? ` · ${mistakeCount(k)}` : ""}</button>`).join("")}</div>`;
   const g = GR.q[GR.i];
   if (!g){
-    host.innerHTML = `${chips}<div class="card done"><h2>${GR.q.length} 題完成</h2><p class="acc">${GR.right}/${GR.q.length}</p>
+    host.innerHTML = `${chips}${GR.src ? "" : updBar("gram")}<div class="card done"><h2>${GR.q.length} 題完成</h2><p class="acc">${GR.right}/${GR.q.length}</p>
       <p class="small muted">答錯的句子已加進「智慧複習」，過幾天會再出現。</p><button class="btn primary" id="grAgain">再來一組</button></div>`;
     return;
   }
-  host.innerHTML = `${chips}<p class="small muted">台灣人最常錯的文法。數字是你最近 90 天在這一類犯錯的次數。</p>
+  host.innerHTML = `${chips}${GR.src ? "" : updBar("gram")}<p class="small muted">台灣人最常錯的文法。數字是你最近 90 天在這一類犯錯的次數。</p>
     <div class="card focus"><div class="row between"><span class="label">文法 · ${GR.i + 1}/${GR.q.length}</span><span class="small muted">文法 Lv${lvOf("gram")}</span></div>
       ${gBody(g, GR.ans, GR.res)}
       ${GR.res ? `<button class="btn primary" id="grNext">${GR.i + 1 < GR.q.length ? "下一題 →" : "看結果"}</button>` : ""}</div>`;
@@ -3922,7 +3865,7 @@ function rvStart(extra, only){
   const weak = weakCats(2), now = Date.now();
   const due = rvDue().sort((a, b) => (weak.includes(misCat(b)) - weak.includes(misCat(a))) || (a.t - b.t)).slice(0, 6).map(m => ({k:"mis", m}));
   const rank = g => { const s = S.state.gsrs[g.id]; return s && s.due > now ? 1 : 0; };
-  const gq = shuffle(GRAMMAR.filter(g => weak.includes(g.c))).sort((a, b) => rank(a) - rank(b)).slice(0, due.length ? 4 : 8).map(g => ({k:"g", g}));
+  const gq = shuffle(allGrammar().filter(g => weak.includes(g.c))).sort((a, b) => rank(a) - rank(b)).slice(0, due.length ? 4 : 8).map(g => ({k:"g", g}));
   Object.assign(RV, {q: shuffle(due).concat(gq, (extra || []).map(g => ({k:"g", g}))), i:0, res:null, ans:"", right:0, done:false, sc:[], again:null});
 }
 /* repeating the wrong sentence is never right, however close it is to the correct one */
@@ -3958,25 +3901,10 @@ function rvAnswer(val, ms){
 }
 /* new questions written by the AI around your own wrong sentences */
 async function rvGen(){
-  const weak = weakCats(3); if (!weak.length || RV.gen) return;
-  RV.gen = true; renderReview();
-  const samples = S.log.mis.filter(m => weak.includes(misCat(m))).slice(-12).map(m => `- [${misCat(m)}] wrong: ${m.w} | right: ${m.r}`).join("\n");
-  try {
-    const out = await callClaude(`You write short grammar exercises for WJ, a TCAD director at a semiconductor foundry in Taiwan. Use workplace and semiconductor contexts.
-Write 6 NEW exercises that target his weak areas (${weak.map(k => k + " = " + GCATS[k]).join("; ")}), based on the kinds of mistakes below but with different sentences.
-Mix two types, one per line, exactly in these formats and nothing else:
-MC | <tag> | <sentence with ___ for the blank> | <option A> | <option B> | <option C> | <option D> | <correct letter> | <explanation in Traditional Chinese>
-FIX | <tag> | <a sentence containing one typical mistake> | <the corrected sentence> | <explanation in Traditional Chinese>`, [{role:"user", content: "His recent mistakes:\n" + samples}], 2000);
-    const items = [];
-    out.text.split(/\r?\n/).forEach(l => {
-      const x = l.replace(/\*\*/g, "").split("|").map(y => y.trim());
-      if (/^MC$/i.test(x[0]) && x.length >= 9 && /___/.test(x[2])){ const a = "ABCD".indexOf(x[7].toUpperCase()[0]); if (a >= 0) items.push({c: x[1].toLowerCase(), t:"mc", q:x[2], o:x.slice(3, 7), a, zh:x[8] || ""}); }
-      else if (/^FIX$/i.test(x[0]) && x.length >= 4) items.push({c: x[1].toLowerCase(), t:"fix", q:x[2], a:x[3], zh:x[4] || ""});
-    });
-    if (!items.length) throw new Error("AI 回傳的格式不完整，請再試一次");
-    rvStart(items.map((x, i) => Object.assign({id:"tmpai" + i}, x, {c: GTAGS.includes(x.c) ? x.c : "other"})));
-    RV.q = RV.q.filter(x => x.k === "g" && String(x.g.id).startsWith("tmpai")).concat(RV.q.filter(x => !(x.k === "g" && String(x.g.id).startsWith("tmpai"))).slice(0, 4));
-  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+  if (RV.gen) return; RV.gen = true; renderReview();
+  try { const items = await genGram("weak", 8), ids = new Set(items.map(x => x.id)); if (currentView() !== "review" || (RV.q.length && !RV.done)){ RV.gen = false; toast("新題目已加入文法題庫"); return; }
+    rvStart(items); const mine = x => x.k === "g" && ids.has(x.g.id), seen = new Set(); RV.q = RV.q.filter(x => mine(x) && !seen.has(x.g.id) && seen.add(x.g.id)).concat(RV.q.filter(x => !mine(x)).slice(0, 4)); }
+  catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
   RV.gen = false; if (currentView() === "review") renderReview();
 }
 /* the notebook: every recorded mistake with its review status */
@@ -4013,7 +3941,7 @@ function renderReview(){
         ${total ? `<div class="stats-line"><div><b>${due}</b><span>待複習</span></div><div><b>${total - due - learned > 0 ? total - due - learned : 0}</b><span>複習中</span></div><div><b>${learned}</b><span>已學會</span></div></div>` : ""}
         <p class="small muted">${total ? "先重做你說錯、寫錯的句子，再練最弱的文法。答對的隔越久才出現，答錯的很快再考。" : "還沒有收集到錯誤。AI 對話、即時對話、寫作批改、中翻英、文法練習裡被更正的句子，會自動記到這裡。"}</p>
         <button class="btn primary" id="rvStart" ${!due && !weak.length ? "disabled" : ""}>開始複習（約 5–10 分鐘）</button>
-        ${aiKey() && weak.length ? `<button class="btn" id="rvGen" ${RV.gen ? "disabled" : ""}>${RV.gen ? "AI 出題中…" : "✨ 針對我的弱點出 6 題新題"}</button>` : ""}</div>
+        ${aiKey() ? `<button class="btn" id="rvGen" ${RV.gen ? "disabled" : ""}>${RV.gen ? "AI 更新中…" : weak.length ? "🔄 更新題目：針對我的弱點出 8 題" : "🔄 更新題目：出 8 題文法"}</button>` : `<a class="small" href="#settings">設定 API key 就能更新題目</a>`}</div>
       ${total ? `<div class="card"><div class="row between"><h3>我的弱點</h3><span class="small muted">最近 90 天</span></div>
         ${weak.length ? `<div class="list">${weak.map(k => `<div class="item" style="grid-template-columns:112px 1fr 36px;align-items:center;padding:6px 0"><span class="small">${esc(GCATS[k])}</span><div class="progress"><i style="width:${Math.round(mistakeCount(k) / top * 100)}%"></i></div><span class="small" style="text-align:right">${mistakeCount(k)}</span></div>`).join("")}</div>` : `<p class="small muted">錯誤還沒分類。</p>`}
         ${unc ? `<p class="small muted">${unc} 個還沒分類${aiKey() ? "，AI 正在分類…" : "（設定 API key 後會自動分類）"}</p>` : ""}</div>` : ""}
@@ -4161,11 +4089,11 @@ function renderTR(){
   const host = $("#wrBody"); const it = WR.tq[WR.ti];
   if (!it){
     const avg = WR.tscore.length ? Math.round(WR.tscore.reduce((a,b) => a + b, 0) / WR.tscore.length * 100) : 0;
-    host.innerHTML = `<div class="card done"><h2>5 句完成</h2><p class="acc">${avg}%</p><p class="small muted">平均相似度。意思對但用字不同也沒關係，重點是能寫出完整句子。</p><button class="btn primary" id="trAgain">再來 5 句</button></div>`;
+    host.innerHTML = `<div class="card done"><h2>5 句完成</h2><p class="acc">${avg}%</p><p class="small muted">平均相似度。意思對但用字不同也沒關係，重點是能寫出完整句子。</p><button class="btn primary" id="trAgain">再來 5 句</button></div>${updBar("sent")}`;
     return;
   }
   const r = WR.tres;
-  host.innerHTML = `<p class="small muted">看中文、寫出英文。按 Enter 檢查。句子來自句庫，所以也是在複習。</p>
+  host.innerHTML = `<p class="small muted">看中文、寫出英文。按 Enter 檢查。句子來自句庫，所以也是在複習。</p>${updBar("sent")}
     <div class="card focus">
       <div class="row between"><span class="label">中翻英 · ${WR.ti+1}/${WR.tq.length}</span>${!r && !WR.hint && dl("write") < 3 ? `<button class="btn small" id="trHint">提示</button>` : `<span class="small muted">寫作 Lv${lvOf("write")}</span>`}</div>
       <div class="sentence">${esc(it.zh)}</div>
@@ -4180,18 +4108,19 @@ function renderTR(){
   const ta = $("#trInput"); if (ta && !r) ta.focus({preventScroll:true});
 }
 function wordCount(t){ return (String(t).match(/[A-Za-z0-9'’-]+/g) || []).length; }
-function wtItem(){ return WTASKS.concat(lessonTasks()).find(t => t.id === WR.task); }
+function wtItem(){ return allTasks().concat(lessonTasks()).find(t => t.id === WR.task); }
 function renderTask(){
   const host = $("#wrBody"); const t = wtItem();
   if (!t){
     host.innerHTML = `<p class="small muted">工作上真的會寫的東西：email、摘要、報告。先自己寫，再看範文${aiKey() ? "或請 AI 批改" : ""}。</p>
-      <div class="card"><div class="list pick-list">${WTASKS.map(x => { const d = S.log.write.filter(r => r.k === "task" && r.id === x.id).length; return `<div class="item" data-wt="${x.id}"><span class="label">${x.type}</span><div><div class="en">${esc(x.title)}</div><div class="small muted">建議 ${x.min}+ 字</div></div>${d ? `<span class="done-mark">✓ ${d}</span>` : `<span class="muted">›</span>`}</div>`; }).join("")}</div></div>`;
+      ${updBar("task")}
+      <div class="card">${foldList(allTasks().map(x => { const d = S.log.write.filter(r => r.k === "task" && r.id === x.id).length; return `<div class="item" data-wt="${x.id}"><span class="label">${esc(x.type)}</span><div><div class="en">${esc(x.title)}${newPill(x)}</div><div class="small muted">建議 ${x.min}+ 字</div></div>${d ? `<span class="done-mark">✓ ${d}</span>` : `<span class="muted">›</span>`}</div>`; }))}</div>`;
     return;
   }
   const text = WR.text[t.id] || ""; const wc = wordCount(text); const fb = WR.fb[t.id];
   host.innerHTML = `<button class="btn small back" data-wt="">← 任務列表</button>
     <div class="card focus">
-      <span class="label">${t.type}</span><h2>${esc(t.title)}</h2>
+      <span class="label">${esc(t.type)}</span><h2>${esc(t.title)}</h2>
       ${t.given ? `<pre class="prompt">${esc(t.given)}</pre>` : ""}
       <div class="fb"><span><b>要寫：</b>${esc(t.guide)}</span></div>
       <div><span class="label">好用句型（點一下插入）</span><div class="chips" style="flex-wrap:wrap">${t.ph.map((p,i) => `<button class="chip" data-ins="${i}">${esc(p)}</button>`).join("")}</div></div>
@@ -4236,7 +4165,7 @@ Give 1 to 3 NOTE lines and 0 to 8 FIX lines (only real grammar or word-choice pr
 
 /* ================= LESSON ================= */
 const LS = {topic:"customer", custom:"", dur:25, style:"gentle", accent:"US", level:"B2", parsed:null, src:"Claude 模擬課", pasted:""};
-function topicObj(){ if (LS.topic === "custom") return {id:"custom", zh: LS.custom || "自訂主題", en: LS.custom || "[your topic]", phrases:[], questions:[]}; return TOPICS.find(t => t.id === LS.topic) || TOPICS[0]; }
+function topicObj(){ if (LS.topic === "custom") return {id:"custom", zh: LS.custom || "自訂主題", en: LS.custom || "[your topic]", phrases:[], questions:[]}; return allTopics().find(t => t.id === LS.topic) || TOPICS[0]; }
 function buildPrompt(){
   const t = topicObj(); const d = LS.dur === 15 ? [2,8,3] : [3,15,5];
   const style = LS.style === "strict"
@@ -4299,7 +4228,8 @@ function renderLesson(){
   $("#v-lesson").innerHTML = `
   <div class="card">
     <div class="row between"><h2>Voice 模擬課</h2><span class="label">${LS.dur} MIN</span></div>
-    <div class="field"><label for="lsTopic">1. 選主題</label><select id="lsTopic">${TOPICS.map(x => `<option value="${x.id}"${LS.topic === x.id ? " selected" : ""}>${x.zh}</option>`).join("")}<option value="custom"${LS.topic === "custom" ? " selected" : ""}>自訂主題…</option></select></div>
+    ${updBar("topics")}
+    <div class="field"><label for="lsTopic">1. 選主題</label><select id="lsTopic">${topicOptions(LS.topic)}<option value="custom"${LS.topic === "custom" ? " selected" : ""}>自訂主題…</option></select></div>
     ${LS.topic === "custom" ? `<div class="field"><label for="lsCustom">用英文描述主題</label><input type="text" id="lsCustom" value="${esc(LS.custom)}" placeholder="例：Explaining a delayed tape-out to my VP"></div>` : ""}
     <div class="grid2">
       <div class="field"><label for="lsDur">長度</label><select id="lsDur"><option value="25"${LS.dur === 25 ? " selected" : ""}>25 分鐘</option><option value="15"${LS.dur === 15 ? " selected" : ""}>15 分鐘</option></select></div>
@@ -4366,6 +4296,8 @@ document.addEventListener("change", e => {
   if (id === "aiModelSel"){ if (aiProv() === "gemini") c.gmodel = e.target.value; else c.model = e.target.value; aiSaveConf(c); toast("已改用 " + e.target.value); }
   if (id === "aiProvSel"){ c.provider = e.target.value; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; renderSettings(); toast("已改用 " + aiProvName()); }
   if (id === "lqSlow"){ LN.slow = e.target.checked; }
+  if (id === "rpSel"){ stopSpeech(); micStop(true); rpReset(e.target.value); renderRP(); }
+  if (id === "autoGen"){ S.state.settings.autogen = e.target.checked; persist("state"); }
   if (id === "lqTopic"){ LN.aiTopic = e.target.value; }
   if (id === "rdLevel"){ RD.level = e.target.value; RD.levelSet = true; }
   if (id === "rpCapP" || id === "rpCapA"){ S.state.settings[id] = e.target.value; persist("state"); RP.showP = false; RP.gaps = {};
@@ -4432,7 +4364,8 @@ document.addEventListener("click", e => {
   if (d.gopt !== undefined){ if (currentView() === "review") rvAnswer(+d.gopt); else grAnswer(+d.gopt); return; }
   if (d.mdel){ S.log.mis = S.log.mis.filter(m => m.id !== d.mdel); delete S.state.gsrs[d.mdel]; (S.custom.del || (S.custom.del = {}))[d.mdel] = Date.now(); persist("log", "custom", "state"); renderReview(); toast("已刪除"); return; }
   if (d.pnsrc){ pnStart(d.pnsrc); renderPron(); window.scrollTo(0, 0); return; }
-  if (d.newwords){ micStop(true); newWords(d.newwords); return; }
+  if (d.newwords){ micStop(true); newWords(d.newwords === "auto" ? pnGroup((pnWeakSounds()[0] || [""])[0]) || shuffle(Object.keys(PG))[0] : d.newwords); return; }
+  if (d.upd){ updRun(d.upd); return; }
   if (d.pnn){ S.state.settings.pnN = +d.pnn; persist("state"); pnStart(); renderPron(); return; }
   if (d.pnword){ micStop(true); PN.tk++; const it = PN.q[PN.i]; PN.q.splice(PN.i + 1, 0, {t:d.pnword, zh:"", from:it.t, g:it.g}); PN.i++; PN.res = null; PN.err = ""; pnUrl(null); renderPron(); return; }
   if (d.zhretry){ ZH.fail.clear(); document.querySelectorAll("[data-zh]").forEach(e => { if (!S.state.mzh || !S.state.mzh[e.dataset.zh]) zhNeed(e.dataset.zh); }); zhPaint(); return; }
@@ -4524,7 +4457,7 @@ document.addEventListener("click", e => {
       const data = j && j.data ? j.data : j;
       if (!data || !data.state){ toast("找不到備份資料"); return; }
       if (!importArmed){ importArmed = true; const btn = $("#importBtn"); btn.textContent = "再按一次確認覆蓋"; return; }
-      importArmed = false; merge(data); persist("state","custom","log"); renderSettings(); toast("已還原備份"); break;
+      importArmed = false; merge(data); persist("state","custom","log","gen"); renderSettings(); toast("已還原備份"); break;
     }
     case "addBtn": {
       const en = $("#addEn").value.trim(), zh = $("#addZh").value.trim(); const ex = $("#addEx") ? $("#addEx").value.trim() : "";
@@ -4578,8 +4511,7 @@ document.addEventListener("click", e => {
       if (currentView() === "settings") renderSettings(); else renderAI(); toast("已儲存，AI 功能已啟用"); break; }
     case "aiKeyClear": { const c = aiConf(); c.provider = aiProv(); delete c[aiProv() === "gemini" ? "gkey" : "key"]; aiSaveConf(c); AI_KEY_SESSION = ""; AI.started = false; if (currentView() === "settings") renderSettings(); else renderAI(); toast("已從這台裝置移除 API key"); break; }
     case "verCheck": checkUpdate(true); break;
-    case "lqAiNew": lqAiNew(); break;
-    case "prAiNew": prAiNew(); break;
+    case "updAllBtn": updAll(Object.keys(UPDS)); break;
     case "drShow": AI.drill.show = true; renderAI(); break;
     case "drRetry": AI.drill.res = null; AI.drill.ans = ""; renderAI(); break;
     case "drNext": { const D = AI.drill; D.i++; D.res = null; D.ans = ""; D.show = false;
@@ -4716,6 +4648,254 @@ function timeCard(){
         <div class="progress"><i style="width:${td.all ? Math.round((td[k] || 0) / td.all * 100) : 0}%"></i></div><span class="small">${fmtMin(td[k])}</span></div>`).join("")}</div>
       <p class="small muted">只計算真正在使用的時間：頁面開著，而且最近有操作（閱讀 90 秒內、其他頁 45 秒內）、正在播放語音或使用麥克風。單位：分鐘。</p>
     </div></details>`;
+}
+
+/* ================= CONTENT UPDATES =================
+   Every exercise has the same 「🔄 更新」 button. The AI writes new items, they are kept in S.gen (its own sync part,
+   newest GEN_CAP of each kind) and used together with the built-in ones. Once a day the page also does this by itself (Gemini only). */
+const GEN_CAP = {qa:120, scripts:30, topics:30, tasks:40, gram:160, articles:40, listens:40};
+const genOf = k => (S.gen && Array.isArray(S.gen[k]) ? S.gen[k] : []);
+function mergeGen(a, b){
+  a = a || {}; b = b || {}; const o = {at:{}};
+  Object.keys(GEN_CAP).forEach(k => { const m = new Map(); [...(b[k] || []), ...(a[k] || [])].forEach(x => { if (x && x.id) m.set(x.id, x); });
+    o[k] = [...m.values()].sort((x, y) => x.id < y.id ? -1 : x.id > y.id ? 1 : 0).slice(-GEN_CAP[k]); });   /* ids start with the time, so this is oldest first */
+  [a.at || {}, b.at || {}].forEach(x => Object.entries(x).forEach(([k, v]) => { if (String(v) > String(o.at[k] || "")) o.at[k] = v; }));
+  return o;
+}
+function genAdd(k, list){
+  const t = Date.now().toString(36);
+  list = list.map((x, i) => Object.assign({}, x, {id: {qa:"gq", scripts:"gs", topics:"gt", tasks:"gw", gram:"gg", articles:"g", listens:"lg"}[k] + t + i.toString(36), date: today()}));
+  S.gen = mergeGen(S.gen, {[k]: list}); persist("gen"); return list;
+}
+const allQA = () => QA.concat(genOf("qa")), allGrammar = () => GRAMMAR.concat(genOf("gram")), allTasks = () => genOf("tasks").slice().reverse().concat(WTASKS), allTopics = () => TOPICS.concat(genOf("topics"));
+const isNew = x => !!x.date && x.date === today();
+const newPill = x => isNew(x) ? ` <span class="pill new">新</span>` : "";
+/* long lists: the first ten, the rest folded */
+function foldList(rows){ return rows.length <= 12 ? `<div class="list pick-list">${rows.join("")}</div>`
+  : `<div class="list pick-list">${rows.slice(0, 10).join("")}</div><details><summary class="small">再看 ${rows.length - 10} 個</summary><div class="list pick-list">${rows.slice(10).join("")}</div></details>`; }
+function topicOptions(sel){ const g = genOf("topics").slice().reverse(), o = x => `<option value="${esc(x.id)}"${sel === x.id ? " selected" : ""}>${esc(x.zh)}</option>`;
+  return TOPICS.map(o).join("") + (g.length ? `<optgroup label="AI 新情境">${g.map(o).join("")}</optgroup>` : ""); }
+
+/* ---- what the AI is asked for. Each generator stores its items and returns them. ---- */
+const WHO = "WJ, a TCAD director at a semiconductor foundry in Taiwan who practises English for meetings, customer reviews, presentations and interviews";
+const badFmt = () => new Error("AI 回傳的格式不完整，請再試一次");
+const cells = l => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").replace(/\*\*/g, "").split(/\s*[|｜]\s*/).map(x => x.trim());
+const same = (list, f) => { const s = new Set(list.map(x => zhKey(f(x)))); return x => { const k = zhKey(f(x)); if (!k || s.has(k)) return false; s.add(k); return true; }; };
+async function genSent(o){
+  const cat = o && AI_TOPIC[o.cat] ? o.cat : shuffle(["t","m","p","d","ph","fi"])[0], lv = lvOf(o && o.sk || "listen"), len = ["8–12","10–15","12–18","14–22","16–26"][lv - 1];
+  const have = allItems().filter(i => i.kind === "phrase"), shown = have.filter(i => i.cat === cat).slice(-30).concat(have.slice(-30));
+  const out = await callClaude(`You write English practice sentences for ${WHO} (level ${LV_CEFR[lv - 1]}).
+Topic: ${AI_TOPIC[cat]}.
+Write 10 NEW, natural, useful sentences of ${o && o.len || len} words each, the kind people really say at work. Vary grammar and vocabulary; use correct physics and realistic numbers.
+Do not repeat or closely paraphrase these existing sentences:
+${[...new Set(shown.map(i => i.en))].join("\n")}
+Reply with exactly 10 lines in this format and nothing else:
+<English sentence> | <Traditional Chinese translation>`, [{role:"user", content:"Write the 10 sentences."}], 2000);
+  const rows = out.text.split(/\r?\n/).map(cells).filter(x => x.length >= 2 && /[a-z]/i.test(x[0]) && wordCount(x[0]) >= 4 && x[1]).filter(same(have, x => x.en || x[0])).slice(0, 10);
+  if (rows.length < 3) throw badFmt();
+  addItems(rows.map(x => ({en:x[0], zh:x[1]})), "AI 新句：" + CATS[cat]);
+  const ens = new Set(rows.map(x => x[0].toLowerCase())), items = allItems().filter(i => ens.has(i.en.trim().toLowerCase()));
+  items.cat = cat; return items;
+}
+async function genQA(cat){
+  const c = cat && cat !== "all" && QA_CATS[cat] ? cat : "";
+  const out = await callClaude(`You write speaking practice for ${WHO} (level ${LV_CEFR[lvOf("speak") - 1]}).
+Write 8 NEW questions that people really ask him, ${c ? `all in the category ${c}` : "spread over the categories"}. Categories: work = technical work, meet = meetings, qa = questions after a presentation, job = job interview, talk = small talk.
+The model answer is spoken English, first person, 30-50 words, with a clear point first and one concrete detail. Use correct physics; keep invented facts general.
+Do not repeat these questions:
+${allQA().slice(-60).map(q => q.q).join("\n")}
+Reply with exactly 8 lines in this format and nothing else:
+<category> | <question in English> | <in Traditional Chinese: 3-4 points to cover, separated by 、> | <model answer>`, [{role:"user", content:"Write the 8 questions."}], 3000);
+  const rows = out.text.split(/\r?\n/).map(cells).filter(x => x.length >= 4 && x[1] && x[3] && x[0].toLowerCase() !== "all" && QA_CATS[x[0].toLowerCase()]).map(x => ({cat:x[0].toLowerCase(), q:x[1], hint:x[2], a:x[3]})).filter(same(allQA(), x => x.q));
+  if (rows.length < 3) throw badFmt(); return genAdd("qa", rows);
+}
+async function genScripts(){
+  const out = await callClaude(`You write guided role-plays for ${WHO} (level ${LV_CEFR[lvOf("speak") - 1]}).
+Write 2 NEW role-plays about two different, specific situations (for example a supplier call, a yield review, onboarding, a budget request, a conference dinner, a schedule conflict).
+Do not repeat these situations: ${allScripts().slice(-40).map(s => s.zh).join("; ")}.
+For each one reply in exactly this format and nothing else:
+TITLE: <short title in Traditional Chinese>
+ROLE: <who the other person is, in Traditional Chinese>
+TURN: <the other person's line in English> | <in Traditional Chinese: what WJ should express> | <a natural model answer in English, 10-28 words> | <2-3 short key words or phrases copied from the model answer, separated by ;>
+Write 6 TURN lines for each role-play. They must read as one conversation.`, [{role:"user", content:"Write the 2 role-plays."}], 4000);
+  const list = []; let cur = null;
+  out.text.split(/\r?\n/).forEach(raw => { const l = raw.replace(/\*\*/g, "").trim(); let m;
+    if ((m = l.match(/^TITLE\s*[:：]\s*(.+)$/i))) list.push(cur = {zh:m[1].trim(), role:"同事", turns:[], gen:true});
+    else if (cur && (m = l.match(/^ROLE\s*[:：]\s*(.+)$/i))) cur.role = m[1].trim();
+    else if (cur && (m = l.match(/^TURN\s*[:：]\s*(.+)$/i))){ const x = m[1].split(/\s*[|｜]\s*/).map(y => y.trim()); const k = (x[3] || "").split(/[;；]/).map(y => y.trim()).filter(Boolean).slice(0, 3);
+      if (x[0] && x[1] && x[2] && k.length) cur.turns.push([x[0], x[1], x[2], k]); } });
+  const ok = list.filter(s => s.turns.length >= 4).filter(same(allScripts(), s => s.zh)); if (!ok.length) throw badFmt(); return genAdd("scripts", ok);
+}
+async function genTopics(){
+  const out = await callClaude(`You design role-play scenarios for ${WHO}.
+Write 6 NEW, specific scenarios for a free spoken conversation. Mix customers, managers, suppliers, interviews, teaching, conferences, travel and everyday small talk.
+Do not repeat these: ${allTopics().map(t => t.en).join("; ")}.
+Reply with exactly 6 lines in this format and nothing else:
+<short title in Traditional Chinese, at most 16 characters> | <the scenario in English, one sentence> | <who the other person is, in English, starting with a or an>`, [{role:"user", content:"Write the 6 scenarios."}], 1500);
+  const rows = out.text.split(/\r?\n/).map(cells).filter(x => x.length >= 3 && x[0] && wordCount(x[1]) >= 3 && x[2]).map(x => ({zh:x[0], en:x[1], role:x[2], phrases:[], questions:[]})).filter(same(allTopics(), x => x.en));
+  if (rows.length < 2) throw badFmt(); return genAdd("topics", rows);
+}
+function parseGram(text){
+  const items = [];
+  text.split(/\r?\n/).forEach(l => {
+    const x = cells(l), c = (x[1] || "").toLowerCase();
+    if (/^MC$/i.test(x[0]) && x.length >= 9 && /___/.test(x[2])){ const a = "ABCD".indexOf((x[7] || "?").toUpperCase()[0]), o = x.slice(3, 7); if (a >= 0 && new Set(o.map(y => y.toLowerCase())).size === 4 && o.every(Boolean)) items.push({c, t:"mc", q:x[2], o, a, zh:x[8] || ""}); }
+    else if (/^FIX$/i.test(x[0]) && x.length >= 4 && x[2] && x[3] && !sameWords(x[2], x[3])) items.push({c, t:"fix", q:x[2], a:x[3], zh:x[4] || ""});
+  });
+  return items.map(x => Object.assign(x, {c: GTAGS.includes(x.c) ? x.c : "other"}));
+}
+async function genGram(cat, n){
+  const tags = cat && GCATS[cat] ? [cat] : cat === "weak" && weakCats(3).length ? weakCats(3) : shuffle(GTAGS.filter(k => k !== "other")).slice(0, 5); n = n || 10;
+  const mis = S.log.mis.filter(m => tags.includes(misCat(m))).slice(-10).map(m => `- wrong: ${m.w} | right: ${m.r}`).join("\n");
+  const out = await callClaude(`You write short grammar exercises for ${WHO} (level ${LV_CEFR[lvOf("gram") - 1]}). Use workplace and semiconductor contexts and correct physics.
+Write ${n} NEW exercises on these points: ${tags.map(k => k + " = " + GCATS[k]).join("; ")}.
+Each has exactly one right answer: the other options must be clearly wrong, and a sentence to correct must contain exactly one clear mistake.${mis ? "\nMistakes he made recently (use the same points in different sentences):\n" + mis : ""}
+Do not repeat these: ${allGrammar().filter(g => tags.includes(g.c)).slice(-25).map(g => g.q).join(" / ")}
+Mix two types, one per line, exactly in these formats and nothing else:
+MC | <tag> | <sentence with ___ for the blank> | <option A> | <option B> | <option C> | <option D> | <correct letter> | <explanation in Traditional Chinese>
+FIX | <tag> | <a sentence containing one typical mistake> | <the corrected sentence> | <explanation in Traditional Chinese>`, [{role:"user", content:`Write the ${n} exercises.`}], 3000);
+  const rows = parseGram(out.text).filter(same(allGrammar(), g => g.q)); if (rows.length < 3) throw badFmt(); return genAdd("gram", rows);
+}
+async function genTasks(){
+  const out = await callClaude(`You write workplace writing tasks for ${WHO} (level ${LV_CEFR[lvOf("write") - 1]}).
+Write 3 NEW tasks of different types: emails, meeting summaries, short reports, proposals, LinkedIn posts, performance feedback, chat messages.
+Do not repeat these: ${allTasks().map(t => t.title).join("; ")}.
+For each task reply in exactly this format, every field on one line, with \\n for a line break inside a field, and nothing else:
+TASK: <short title in Traditional Chinese>
+TYPE: <type in one or two words>
+MIN: <suggested number of words, 50-130>
+GIVEN: <the message or notes he has to respond to>
+GUIDE: <in Traditional Chinese: what to write, step by step with →>
+PH: <useful sentence opener> | <opener> | <opener> | <opener>
+ANSWER: <a complete model text in English, signed WJ if it is an email>`, [{role:"user", content:"Write the 3 tasks."}], 5000);
+  const list = []; let cur = null, key = "";
+  out.text.split(/\r?\n/).forEach(raw => { const l = raw.replace(/\*\*/g, ""), m = l.match(/^\s*(TASK|TYPE|MIN|GIVEN|GUIDE|PH|ANSWER)\s*[:：]\s*(.*)$/i);
+    if (m){ key = m[1].toUpperCase(); if (key === "TASK") list.push(cur = {}); if (cur) cur[key] = m[2]; } else if (cur && key && !/^\s*[-=]{3,}\s*$/.test(l)) cur[key] = (cur[key] || "") + "\n" + l; });
+  const tx = s => String(s || "").replace(/\\n/g, "\n").trim();
+  const rows = list.map(t => ({title:tx(t.TASK), type:tx(t.TYPE) || "Email", min:Math.max(30, Math.min(200, parseInt(t.MIN, 10) || 60)), given:tx(t.GIVEN), guide:tx(t.GUIDE), ph:tx(t.PH).split(/\s*[|｜\n]\s*/).filter(Boolean).slice(0, 5), a:tx(t.ANSWER)}))
+    .filter(t => t.title && t.guide && wordCount(t.a) >= 20).filter(same(allTasks(), t => t.title));
+  if (!rows.length) throw badFmt(); return genAdd("tasks", rows);
+}
+/* subjects that do not depend on today's news */
+const RTOPICS = ["how a new transistor structure reaches mass production","why heat limits modern chips","advanced packaging and chiplets","how extreme ultraviolet lithography works","silicon carbide and gallium nitride in power electronics","how machine learning supports engineering simulation","the hidden cost of long meetings","giving feedback across cultures","how to say no politely at work","leading a team of experts","preparing for a tough question-and-answer session","negotiating a deadline","how interest rates affect companies","reading a company's financial statements","why supply chains are fragile","the history of the integrated circuit","sleep and decision making","hiking safely in high mountains","what makes a presentation memorable","remote work and trust","how memory chips store data","quantum tunnelling in everyday devices","learning a language as a busy adult","water and energy use in semiconductor factories","how a customer complaint became an improvement","interview questions that reveal how people think","business dinners in different countries","the psychology of risk in investing"];
+async function genArticle(topic, level){
+  const own = !topic, used = allArticles().map(a => a.title).slice(-40);
+  if (own){ const left = RTOPICS.filter(t => !genOf("articles").some(a => a.topic === t)); topic = shuffle(left.length ? left : RTOPICS)[0]; }
+  const lvl = {B1:"B1 (intermediate)", B2:"B2 (upper-intermediate)", C1:"C1 (advanced)"}[level] || "B2 (upper-intermediate)";
+  const out = await callClaude(`You write short reading-practice articles for ${WHO}. Level: ${lvl}. Use natural, accurate English and real facts; do not invent statistics.
+Write about the topic the user gives.${own ? " Find a fresh angle; do not repeat these articles: " + used.join("; ") + "." : ""} Output exactly this format and nothing else:
+TITLE: <title in English>
+ZH: <one-line summary in Traditional Chinese>
+P: <paragraph 1>
+P: <paragraph 2>
+P: <paragraph 3>
+WORD: <useful word or phrase, copied exactly as it appears in the article> | <meaning in Traditional Chinese>
+Q: <question> | <option A> | <option B> | <option C> | <option D> | <correct letter A-D> | <short explanation in Traditional Chinese>
+Each paragraph is 60-90 words, one line each. Give 8 to 10 WORD lines and 3 Q lines, with the right answers in different positions.`, [{role:"user", content:"Topic: " + topic}], 8000);
+  const L = out.text.split(/\r?\n/).map(x => x.trim().replace(/\*\*/g, "")), get = k => L.filter(x => x.toUpperCase().startsWith(k + ":")).map(x => x.slice(k.length + 1).trim());
+  const p = get("P"), all = p.join(" ");
+  const w = get("WORD").map(x => x.split(/\s*[|｜]\s*/)).filter(x => x.length >= 2 && new RegExp("\\b" + reEsc(x[0]), "i").test(all)).map(x => [x[0], x[1]]);
+  const q = get("Q").map(x => x.split(/\s*[|｜]\s*/)).filter(x => x.length >= 6 && /^[A-D]/i.test(x[5])).map(x => [x[0], x.slice(1,5), "ABCD".indexOf(x[5][0].toUpperCase()), x[6] || ""]);
+  if (p.length < 2) throw badFmt();
+  return genAdd("articles", [{title: get("TITLE")[0] || topic, tag: "AI · " + level, zh: get("ZH")[0] || "", p, w, q, topic}]);
+}
+async function genListen(topic){
+  const lv = lvOf("listen"); if (!LQ_TOPICS[topic]) topic = shuffle(Object.keys(LQ_TOPICS))[0];
+  const out = await callClaude(`You write listening-comprehension exercises for ${WHO} (listening level ${LV_CEFR[lv - 1]}).
+Topic: ${LQ_TOPICS[topic]}.
+Write one NEW passage of ${[6,7,8,9,10][lv - 1]}-${[8,9,10,11,12][lv - 1]} lines: a dialogue between A and B, or an announcement / news report / lecture by A only. Use natural spoken English, specific details (times, numbers, names, places) and correct facts.
+Do not repeat these situations: ${allListen().slice(0, 30).map(x => x.title).join("; ")}.
+Then write 3 questions that can only be answered by listening carefully to the details. Put the right answer in different positions.
+Reply in exactly this format and nothing else:
+TITLE: <short title in Traditional Chinese>
+SPEAKERS: A=<name or role>, B=<name or role, or none>
+A: <line>
+B: <line>
+Q: <question> | <option A> | <option B> | <option C> | <option D> | <right letter> | <explanation in Traditional Chinese>`, [{role:"user", content:"Write the passage."}], 3000);
+  const lines = [], q = []; let title = "", spA = "A", spB = "B";
+  out.text.split(/\r?\n/).forEach(raw => {
+    const l = raw.replace(/\*\*/g, "").trim(); let m;
+    if ((m = l.match(/^TITLE\s*[:：]\s*(.+)$/i))) title = m[1].trim();
+    else if ((m = l.match(/^SPEAKERS\s*[:：]\s*(.+)$/i))){ const a = m[1].match(/A\s*=\s*([^,，]+)/i), b = m[1].match(/B\s*=\s*([^,，]+)/i); if (a) spA = a[1].trim(); if (b) spB = b[1].trim(); }
+    else if ((m = l.match(/^([AB])\s*[:：]\s*(.+)$/))) lines.push([m[1], m[2].trim()]);
+    else if ((m = l.match(/^Q\s*[:：]\s*(.+)$/i))){ const x = m[1].split(/\s*[|｜]\s*/).map(y => y.trim()); const r = "ABCD".indexOf((x[5] || "?").toUpperCase()[0]);
+      if (x.length >= 6 && r >= 0) q.push([x[0], x.slice(1, 5), r, x[6] || ""]); }
+  });
+  if (lines.length < 4 || q.length < 2) throw badFmt();
+  return genAdd("listens", [{title: title || "AI 聽力", tag: "AI · " + LQ_TOPIC_ZH[topic], sp: {A: spA, B: /^none$/i.test(spB) ? "B" : spB}, lines, q}]);
+}
+
+/* ---- the buttons ----
+   n = how many there are now, run = write new ones, open = start practising them (only when the user pressed the button and is still there) */
+const twice = async f => { const a = await f(); try { return a.concat(await f()); } catch(e){ return a; } };
+const UPD = {busy:"", all:null, fail:0};
+const UPDS = {
+  sent:{zh:"句子", unit:"句", btn:"更新 10 句", n:() => allItems().filter(i => i.kind === "phrase").length,
+    run:() => genSent(currentView() === "write" ? {sk:"write", len:["5–7","6–10","8–13","10–18","14–24"][lvOf("write") - 1]} : currentView() === "talk" && TK.mode === "pron" ? {sk:"speak", len:"6–12"} : (currentView() === "listen" || currentView() === "talk") ? {cat: PR.src === "ai" ? PR.aiCat : PR.src} : currentView() === "bank" ? {cat: BK.filter} : {}),
+    open:x => { const v = currentView();
+      if ((v === "listen" && LN.mode === "dict") || (v === "talk" && TK.mode === "shadow")){ stopSpeech(); PR.aiIds = x.map(i => i.id); PR.aiCat = x.cat; PR.src = "ai"; startPractice(); renderPractice(); }
+      else if (v === "talk" && TK.mode === "pron" && PN.src === "sent"){ pnStart("sent"); PN.q = x.map(i => ({t:i.en, zh:i.zh, g:""})); renderPron(); }
+      else if (v === "write" && WR.mode === "tr"){ trStart(); WR.tq = x.slice(0, 5); renderTR(); }
+      else if (v === "bank" && BK.mode !== "cards"){ BK.filter = "my"; BK.q = ""; renderBank(); } }},
+  vocab:{zh:"字卡", unit:"個", btn:"更新單字", n:() => allItems().filter(i => i.kind === "vocab").length, run:() => newWords("vocab", true), open:() => {}},
+  qa:{zh:"快問快答", unit:"題", btn:"更新 8 題", n:() => allQA().length, run:q => genQA(q ? "all" : QR.cat),
+    open:x => { if (currentView() !== "talk" || TK.mode !== "qr") return; stopSpeech(); qrStart(); QR.order = shuffle(x).concat(QR.order.filter(q => !x.some(y => y.id === q.id))); renderQR(); }},
+  rp:{zh:"情境對練", unit:"個", btn:"更新 2 個情境", n:() => allScripts().length, run:genScripts,
+    open:x => { if (currentView() !== "talk" || TK.mode !== "rp") return; stopSpeech(); rpReset(x[0].id); renderRP(); }},
+  topics:{zh:"對話情境", unit:"個", btn:"更新 6 個情境", n:() => allTopics().length, run:genTopics,
+    open:x => { if (currentView() !== "talk" || AI.started) return; if (TK.mode === "ai"){ AI.topic = x[0].id; renderAI(); } else if (TK.mode === "voice"){ LS.topic = x[0].id; renderLesson(); } }},
+  read:{zh:"文章", unit:"篇", btn:"更新 2 篇", n:() => allArticles().length, run:() => twice(() => genArticle("", cefr("read"))), open:() => { if (currentView() === "read" && !RD.id) renderRead(); }},
+  listen:{zh:"聽力測驗", unit:"段", btn:"更新 2 段", n:() => allListen().length, run:q => twice(() => genListen(q ? "" : LN.aiTopic)), open:() => { if (currentView() === "listen" && LN.mode === "quiz" && !LN.id) renderLQ(); }},
+  gram:{zh:"文法", unit:"題", btn:"更新 10 題", n:() => allGrammar().length, run:q => genGram(q ? "weak" : GR.src ? "" : GR.cat),
+    open:x => { if (currentView() === "write" && WR.mode === "gram"){ grStart({items:x}); renderGram(); } }},
+  task:{zh:"寫作任務", unit:"個", btn:"更新 3 個", n:() => allTasks().length, run:genTasks, open:() => { if (currentView() === "write" && WR.mode === "task" && !WR.task) renderTask(); }}
+};
+const UPD_DAILY = ["qa","rp","topics","read","listen","gram","task"];   /* not sentences and cards: those would pile up in the review schedule */
+function updAt(k){ const d = ((S.gen || {}).at || {})[k]; return d ? (d === today() ? "今天更新過" : "上次更新 " + d.slice(5).replace("-", "/")) : ""; }
+function updInfo(k){ const u = UPDS[k], a = updAt(k); return `共 ${u.n()} ${u.unit}${a ? " · " + a : ""}`; }
+function updBtn(k){ const on = UPD.busy === k; return `<button class="btn small" data-upd="${k}" ${UPD.busy ? "disabled" : ""}>${on ? "AI 更新中…" : "🔄 " + UPDS[k].btn}</button>`; }
+function updBar(k){ return `<div class="row between updbar"><span class="small muted" data-updinfo="${k}">${updInfo(k)}</span>${aiKey() ? updBtn(k) : `<a class="small" href="#settings">設定 API key 就能更新</a>`}</div>`; }
+/* change only the buttons, so an answer being typed or recorded is not lost */
+function updPaint(){
+  document.querySelectorAll("[data-upd]").forEach(b => { const k = b.dataset.upd; b.disabled = !!UPD.busy; b.textContent = UPD.busy === k ? "AI 更新中…" : "🔄 " + UPDS[k].btn; });
+  document.querySelectorAll("[data-updinfo]").forEach(e => { e.textContent = updInfo(e.dataset.updinfo); });
+  const h = $("#updHome"); if (h) h.innerHTML = updHome();
+}
+function updAnswering(){ return MIC.on || LIVE.on || AI.started || AI.busy || PN.busy || [...document.querySelectorAll("textarea")].some(t => t.id !== "backupBox" && t.offsetParent && t.value.trim()); }
+async function updOne(k, quiet){
+  UPD.busy = k; updPaint();
+  try { const x = await UPDS[k].run(quiet); S.gen.at = Object.assign({}, S.gen.at, {[k]: today()}); persist("gen"); return x; }
+  finally { UPD.busy = ""; updPaint(); }
+}
+async function updRun(k){
+  if (UPD.busy || UPD.all) return; const page = location.hash, mode = () => [TK.mode, LN.mode, WR.mode, BK.mode].join(); const m0 = mode();
+  try {
+    const x = await updOne(k), n = Array.isArray(x) ? x.length : +x || 0, stay = page === location.hash && m0 === mode() && !updAnswering();
+    if (stay) UPDS[k].open(x);
+    toast(`已加入 ${n} ${UPDS[k].unit}新的${UPDS[k].zh}`);
+  } catch(e){ toast(e.message === "NOKEY" ? "先到設定輸入 API key" : e.message); }
+}
+/* everything, one after another; stops at the first quota error and keeps what is done */
+async function updAll(kinds, auto){
+  if (UPD.busy || UPD.all || !kinds.length) return; UPD.all = {i:0, n:kinds.length, auto}; let ok = 0, err = "";
+  for (const k of kinds){
+    if (auto && (updAnswering() || document.visibilityState === "hidden")) break;   /* never compete with a conversation; the rest is done later */
+    UPD.all.i++; try { await updOne(k, true); ok++; } catch(e){ err = e.message; UPD.fail++; if (e.message === "NOKEY" || gChatOff() > Date.now() || auto) break; }
+  }
+  UPD.all = null; updPaint();
+  if (!auto) toast(err ? `更新了 ${ok} 項，其餘沒成功：${err === "NOKEY" ? "先到設定輸入 API key" : err}` : `全部更新完成（${ok} 項）`);
+}
+function autoGen(){ return aiProv() === "gemini" && S.state.settings.autogen !== false; }   /* Claude costs money, so never by itself */
+function updDaily(){
+  if (!aiKey() || !autoGen() || UPD.fail >= 2 || gChatOff() > Date.now() || document.visibilityState === "hidden" || (syncCode() && mode !== "fb") || updAnswering()) return;
+  updAll(UPD_DAILY.filter(k => ((S.gen.at || {})[k] || "") !== today()), true);
+}
+setTimeout(updDaily, 20000); setInterval(updDaily, 180000);
+function updHome(){
+  const st = UPD.all ? `更新中 ${UPD.all.i}/${UPD.all.n}${UPD.busy ? "：" + UPDS[UPD.busy].zh : ""}…` : UPD.busy ? `更新中：${UPDS[UPD.busy].zh}…` : "🔄 全部更新";
+  return `<div class="row between"><h3>題庫</h3>${aiKey() ? `<button class="btn small" id="updAllBtn" ${UPD.busy || UPD.all ? "disabled" : ""}>${st}</button>` : `<a class="small" href="#settings">設定 API key 就能更新</a>`}</div>
+    <div class="updgrid">${Object.keys(UPDS).map(k => `<div><b>${UPDS[k].n()}</b><span>${UPDS[k].zh}</span><small>${updAt(k) === "今天更新過" ? "✓ 今天" : ""}</small></div>`).join("")}</div>
+    ${aiKey() && aiProv() === "gemini" ? `<label class="row small"><input type="checkbox" id="autoGen" ${autoGen() ? "checked" : ""}> 每天第一次使用時自動加入新題目</label>` : ""}`;
 }
 
 /* ================= BOOT ================= */
